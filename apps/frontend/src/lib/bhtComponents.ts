@@ -5,7 +5,8 @@
 import { bandOnlyText } from './bandOnly';
 
 export type Loc = 'es' | 'en';
-export type ThermoPart = { key: string; score: number; weight: number; value: number };
+/** value = null y band = nivel en los componentes de solo banda (FWD; src/lib/bandOnly.ts). */
+export type ThermoPart = { key: string; score: number; weight: number; value: number | null; band?: string | null };
 export type LiveStamp = { date: string; source: string };
 
 export type CategoryKey = 'valuation' | 'inflation' | 'rates' | 'leverage' | 'sentiment' | 'economy';
@@ -17,7 +18,8 @@ type Meta = {
   /** Qué mide y cómo se lee, en una línea. */
   meaning: Record<Loc, string>;
   /** Formato del valor. */
-  fmt: (v: number, loc: Loc) => string;
+  /** `band`: nivel que manda el API para los componentes de solo banda (FWD). */
+  fmt: (v: number, loc: Loc, band?: string | null) => string;
   /** Serie de la que sale el dato (clave de `live` en thermo-live) y su frecuencia. */
   stamp?: string;
   cadence: Cadence;
@@ -42,7 +44,7 @@ export const PART_META: Record<string, Meta> = {
     category: 'valuation', cadence: 'daily',
     name: { es: 'P/E estimado (forward)', en: 'Forward P/E' },
     meaning: { es: 'Precio ÷ utilidades estimadas por analistas para los próximos 12 meses (se muestra la banda).', en: 'Price ÷ analysts\' estimated earnings for the next 12 months (band shown).' },
-    fmt: (v, loc) => bandOnlyText('FWD', v, loc) ?? '—',
+    fmt: (v, loc, band) => bandOnlyText('FWD', v, loc, band) ?? '—',
   },
   CPI: {
     category: 'inflation', cadence: 'monthly', stamp: 'CPIAUCSL',
@@ -126,7 +128,7 @@ export function groupComponents(parts: ThermoPart[], live: Record<string, LiveSt
   const rows = parts.filter((p) => PART_META[p.key]).map((p): ComponentRow => {
     const m = PART_META[p.key];
     return {
-      ...p, name: m.name[loc], meaning: m.meaning[loc], display: m.fmt(p.value, loc),
+      ...p, name: m.name[loc], meaning: m.meaning[loc], display: p.value == null && !p.band ? '—' : m.fmt(p.value ?? Number.NaN, loc, p.band),
       points: (p.score * p.weight) / wTotal, weightPct: (p.weight / wTotal) * 100,
       stamp: m.stamp ? live[m.stamp] ?? null : null, cadence: m.cadence,
     };

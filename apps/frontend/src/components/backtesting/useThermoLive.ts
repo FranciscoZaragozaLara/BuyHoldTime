@@ -9,7 +9,8 @@ import { getLiveStaleTime, isMarketOpen } from '@/lib/queryClient';
 // La clave empieza con 'live' para que el botón Sync la invalide junto con los tickers.
 export type ThermoLive = {
   date: string; value: number | null;
-  parts: { key: string; score: number; weight: number; value: number }[];
+  /** value = null y band = nivel en los componentes de solo banda (FWD). */
+  parts: { key: string; score: number; weight: number; value: number | null; band?: string | null }[];
   /** hy = serie de crédito del modelo (1.913 × BAA10Y). */
   hy: { bonus: number; label: string; hy: number | null; z: number | null; d1: number | null };
   liq: { bonus: number; label: string; yoy: number | null; m0d3: number | null; drop: number | null };

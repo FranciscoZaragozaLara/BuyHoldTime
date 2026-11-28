@@ -254,7 +254,8 @@ export async function getMarginDebtRiskSummary(): Promise<MarginDebtRiskSummary>
 export interface ThermoToday {
   date: string;
   value: number;
-  parts: { key: string; score: number; weight: number; value: number }[];
+  /** value = null y band = nivel en los componentes de solo banda (FWD). */
+  parts: { key: string; score: number; weight: number; value: number | null; band?: string | null }[];
   hy: { bonus: number; label: string };
   liq: { bonus: number; label: string };
   oil: { bonus: number; label: string };

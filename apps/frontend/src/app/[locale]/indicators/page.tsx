@@ -52,14 +52,13 @@ export default async function IndicatorsPage({
     getIndicatorDetails('schiller_pe', 1500),
     getIndicatorDetails('pe_ratio', 1500),
     getIndicatorDetails('sp500_price', 1500),
-    getIndicatorDetails('fwd_pe_ratio', 1),
     // Termómetro BHT de hoy (fuente única del BHT); el cliente lo refresca cada 5 min.
     fetch(`${getApiBase()}/api/backtesting/thermo-live`, { next: { revalidate: 300 } }).then((r) => (r.ok ? r.json() : null)),
   ]);
   const shillerPeData = results[0].status === 'fulfilled' ? results[0].value : empty('schiller_pe', 'Shiller PE Ratio (CAPE)', 'x');
   const peRatioData = results[1].status === 'fulfilled' ? results[1].value : empty('pe_ratio', 'S&P 500 PE Ratio', 'x');
   const sp500PriceData = results[2].status === 'fulfilled' ? results[2].value : empty('sp500_price', 'S&P 500 Price');
-  const thermo = results[4].status === 'fulfilled' && Array.isArray((results[4].value as ThermoLive | null)?.parts) ? (results[4].value as ThermoLive) : null;
+  const thermo = results[3].status === 'fulfilled' && Array.isArray((results[3].value as ThermoLive | null)?.parts) ? (results[3].value as ThermoLive) : null;
   const missing = results.slice(0, 3).some((r) => r.status === 'rejected');
   if (missing) console.error('Indicators page: some series failed', results.map((r) => r.status));
 

@@ -93,8 +93,12 @@ usa solo como insumo de un cálculo propio y la UI muestra el resultado propio, 
   dice "· CNN".
 
 **Pendiente:**
-- El valor del P/E estimado sigue en el JSON público de `thermo-live` / `thermo-parts-monthly` (parte `FWD.value`) y
-  en `/indicators` (`fwd_pe_ratio`): la UI ya no lo muestra; quitarlo del JSON exige derivar la banda en el backend.
+- ~~El valor del P/E estimado sigue en el JSON público~~ → hecho (28-nov-2026, `fix/fwd-pe-band-backend`):
+  `thermo-live`, `thermo-parts-monthly` y `bht-forward/detail` mandan la parte FWD con `value: null` y `band`
+  (`backtesting/band-only.ts`, mismas bandas que el frontend); `/indicators` y `/indicators/fwd_pe_ratio` mandan
+  `currentValue: null`, `band` y sin historia. El frontend toma la banda del API (`bandOnlyText(…, band)`) y el orbe
+  resalta la banda por nivel. Queda el puntaje de 0–100 (propio), que dentro de su banda permite estimar el valor de
+  forma aproximada.
 - ~~Gráfica de valuación de `/indicators`: P/E mensual del Nasdaq 100 de GuruFocus y WSJ/Birinyi~~ → hecho
   (28-nov-2026, `feat/own-ndx-pe`): P/E propio con EDGAR de los miembros (`NDX_PE_EDGAR`, desde 2011). La ficha y la
   tabla de precios de QQQ/TQQQ también (28-nov-2026, `fix/own-qqq-pe`): `GET /tickers/:symbol` reemplaza al servir el

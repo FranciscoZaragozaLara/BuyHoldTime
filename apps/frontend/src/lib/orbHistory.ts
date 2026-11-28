@@ -1,7 +1,7 @@
 // Historia mensual de cada componente del termómetro (popover de los orbes de las cards).
 // Fuente: GET /api/backtesting/thermo-parts-monthly (último día hábil de cada mes, bt_bht_forward.parts).
 
-export type PartPoint = { value: number | null; score: number | null; weight: number | null };
+export type PartPoint = { value: number | null; score: number | null; weight: number | null; band?: string | null };
 export type IndexPerf = { spx: number | null; ndx: number | null; tqqq: number | null };
 export type PeakPoint = { pct: number; date: string };
 export type IndexPeak = { spx: PeakPoint | null; ndx: PeakPoint | null; tqqq: PeakPoint | null };

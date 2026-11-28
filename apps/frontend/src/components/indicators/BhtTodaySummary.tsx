@@ -57,7 +57,7 @@ export function BhtTodaySummary({ initial, pe }: { initial?: ThermoLive | null; 
   const score = th.value ?? 0;
   const band = bhtBand(score);
   const bi = BHT_BANDS.indexOf(band);
-  const fwd = th.parts.find((p) => p.key === 'FWD')?.value ?? null;
+  const fwdPart = th.parts.find((p) => p.key === 'FWD');
   const comp = bhtComposition(th.parts, [th.hy.bonus, th.liq.bonus, th.oil.bonus]);
   const spx = th.trend?.close ?? null;
   const ratio = th.cape?.ratio ?? null;
@@ -65,7 +65,7 @@ export function BhtTodaySummary({ initial, pe }: { initial?: ThermoLive | null; 
     { label: t.spx, value: spx != null ? spx.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—', note: th.live?.['^GSPC']?.date ? `${t.close} ${stampLabel(th.live['^GSPC'].date, 'daily', loc)}` : '', cls: 'text-accent-400' },
     { label: t.cape, value: th.cape ? `${th.cape.cape.toFixed(2)}x` : '—', note: ratio != null ? t.capeNote(`${ratio.toFixed(3)}×`) : '', cls: 'text-risk-400' },
     { label: t.pe, value: pe != null && Number.isFinite(pe) ? `${pe.toFixed(2)}x` : '—', note: t.peNote, cls: 'text-caution-400' },
-    { label: t.fwd, value: bandOnlyText('FWD', fwd, loc) ?? '—', note: t.fwdNote, cls: 'text-favorable-400' },
+    { label: t.fwd, value: bandOnlyText('FWD', fwdPart?.value, loc, fwdPart?.band) ?? '—', note: t.fwdNote, cls: 'text-favorable-400' },
   ];
 
   return (

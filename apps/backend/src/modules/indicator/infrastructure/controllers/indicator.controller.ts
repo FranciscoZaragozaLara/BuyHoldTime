@@ -3,6 +3,7 @@ import { IIndicatorRepositorySymbol } from '../../application/ports/indicator-re
 import type { IIndicatorRepository } from '../../application/ports/indicator-repository.interface';
 import { GetIndicatorsUseCase } from '../../application/use-cases/get-indicators.use-case';
 import { GetIndicatorDetailsUseCase } from '../../application/use-cases/get-indicator-details.use-case';
+import { maskIndicator, maskIndicatorDetails } from '../../../backtesting/band-only';
 
 @Controller('indicators')
 export class IndicatorController {
@@ -14,8 +15,9 @@ export class IndicatorController {
 
   @Get()
   async getIndicators() {
+    // P/E estimado (WSJ/Birinyi): solo su banda en lo público (backtesting/band-only.ts).
     const indicators = await this.getIndicatorsUseCase.execute();
-    return indicators;
+    return Array.isArray(indicators) ? indicators.map((i: any) => maskIndicator(i)) : indicators;
   }
 
   // Antes de :key, para que no se interprete como clave de indicador.
@@ -31,6 +33,6 @@ export class IndicatorController {
   ) {
     const parsedLimit = limit ? parseInt(limit, 10) : undefined;
     const details = await this.getIndicatorDetailsUseCase.execute(key, parsedLimit);
-    return details;
+    return maskIndicatorDetails(details as any);
   }
 }

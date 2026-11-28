@@ -1,4 +1,5 @@
 import { Controller, Get, Post, Body, Query, Param, Res, UseGuards, Req, ForbiddenException } from '@nestjs/common';
+import { maskResponse } from './band-only';
 import { canServeSeries } from './licensed-series';
 import { AdminOrApiKeyGuard } from '../auth/guards/admin-or-api-key.guard';
 import { BacktestingService } from './backtesting.service';
@@ -76,7 +77,7 @@ export class BacktestingController {
 
   // Historia mensual por componente del termómetro (cards de indicadores y popover del BHT; `to` = fecha final).
   @Get('thermo-parts-monthly')
-  getThermoPartsMonthly(@Query('months') months?: string, @Query('to') to?: string) { return this.svc.getThermoPartsMonthly(months ? Number(months) : 12, to); }
+  async getThermoPartsMonthly(@Query('months') months?: string, @Query('to') to?: string) { return maskResponse(await this.svc.getThermoPartsMonthly(months ? Number(months) : 12, to)); }
 
   @Get('bht-forward')
   @HeavyThrottle()
@@ -85,7 +86,7 @@ export class BacktestingController {
   // Termómetro de hoy con datos en vivo (BHT + bonus HY/LIQ/Oil). Fuente única para el frontend;
   // usa computeThermoDay, la misma función que guarda bt_thermo_history.
   @Get('thermo-live')
-  getThermoLive() { return this.svc.getThermoLive(); }
+  async getThermoLive() { return maskResponse(await this.svc.getThermoLive()); }
 
   // Vista Estrategia del popover del BHT (window=all|5y: días del rango en los promedios).
   @Get('bht-strategy')
@@ -108,7 +109,7 @@ export class BacktestingController {
   getBhtTranches(@Query('date') date: string, @Query('instrument') instrument: string, @Query('sector') sector?: string) { return this.svc.getBhtTranches(date, instrument, sector); }
 
   @Get('bht-forward/detail')
-  getBhtForwardDetail(@Query('date') date: string) { return this.svc.getBhtForwardDetail(date); }
+  async getBhtForwardDetail(@Query('date') date: string) { return maskResponse(await this.svc.getBhtForwardDetail(date)); }
 
   @Get('market-data/live')
   @ExternalThrottle()

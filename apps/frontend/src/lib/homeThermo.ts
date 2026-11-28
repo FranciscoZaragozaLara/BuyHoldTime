@@ -11,9 +11,10 @@ export const HOME_BONUSES: { key: 'hy' | 'liq' | 'oil'; anchor: string }[] = [
 ];
 
 /** Valor legible de cada componente (% para tasas/inflación, x para múltiplos, meses para vivienda). */
-export function formatPartValue(key: string, v: number, locale = 'es'): string {
-  const band = bandOnlyText(key, v, locale);
+export function formatPartValue(key: string, v: number | null, locale = 'es', bandLevel?: string | null): string {
+  const band = bandOnlyText(key, v, locale, bandLevel);
   if (band) return band;
+  if (v == null || !Number.isFinite(v)) return '—';
   switch (key) {
     case 'CAPE': return `${v.toFixed(2)}x`;
     case 'RATIO': return `${v.toFixed(3)}x`;

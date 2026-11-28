@@ -75,7 +75,7 @@ export function BhtComponents({ initial }: { initial?: ThermoLive | null }) {
                       <div className="font-mono text-xl text-slate-100">{r.display}</div>
                     </div>
                     {PART_BANDS[r.key] && PART_ORB_NAME[r.key]
-                      ? <ScoreOrb hideValue={BAND_ONLY_PARTS.has(r.key)} name={PART_ORB_NAME[r.key]} value={r.value} dec={PART_DEC[r.key] ?? 2} weight={r.weight} score={Math.round(r.score)} bands={PART_BANDS[r.key]} small />
+                      ? <ScoreOrb hideValue={BAND_ONLY_PARTS.has(r.key)} name={PART_ORB_NAME[r.key]} value={r.value} band={r.band} dec={PART_DEC[r.key] ?? 2} weight={r.weight} score={Math.round(r.score)} bands={PART_BANDS[r.key]} small />
                       : <span className="font-mono font-bold" style={{ color: capeScoreColor(r.score) }}>{r.score.toFixed(0)}</span>}
                   </div>
                   <p className="text-[11px] text-slate-400 leading-snug">{r.meaning}</p>
