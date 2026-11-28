@@ -224,3 +224,12 @@ describe('aviso «cerca de T1» en la gráfica', () => {
     expect(m[0].priority).toBeLessThan(buy.priority);
   });
 });
+
+describe('aviso «capitulación cercana» en la gráfica', () => {
+  it('«T0?» morado, por encima de «T1?» al ralear', () => {
+    const st = [{ date: '2026-11-20', end: '2026-11-20', days: 1, price: 608.45, missing: ['depth'] }];
+    const t0 = nearLadderMarkers(st, undefined, 'T0')[0], t1 = nearLadderMarkers(st)[0];
+    expect(t0).toMatchObject({ text: 'T0?', color: '#c084fc', kind: 'near' });
+    expect(t0.priority).toBeGreaterThan(t1.priority);
+  });
+});

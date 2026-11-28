@@ -61,6 +61,10 @@ export const TRANCHE_CFG = {
    *  20 días, con máximo ≥ 25) y crédito fuera de nivel de crisis. Estudio prisma/t1-credit-study.ts (nov-2026): como
    *  regla de compra sale neutral (adelanta T1 en caídas que siguieron), por eso solo informa. */
   t1Near: { bhtMax: 60, ratioMax: 1.05, vixDrop: 0.2, permitLookback: 5 },
+  /** Aviso informativo «capitulación cercana» (no compra): episodio sin T0, caída ≥ depthFrac del umbral de T0, caída de
+   *  10 días ≥ speedFrac de la exigida, VIX/VIX3M ≥ ratioMin (solo desde 2007, con VIX3M) y crédito < t0Oas. Sondeo
+   *  nov-2026: QQQ 5 rachas desde 2007 (incluye el mínimo del 20-nov-2026), VOO 6; después hubo bajas extra de 2–22%. */
+  t0Near: { depthFrac: 0.9, speedFrac: 0.5, ratioMin: 1.1 },
 };
 
 /** Señal de crisis de crédito (estudio nov-2026, BHT sin look-ahead). Relativa al propio HY OAS porque la historia
@@ -167,6 +171,8 @@ export type TranchesResult = {
     credit: CreditState;
     /** Aviso informativo «cerca de T1» del día (null si no aplica); no cambia las compras. */
     t1Near: T1NearEvent | null;
+    /** Aviso informativo «capitulación cercana» del día (condiciones de T0 que faltan); no cambia las compras. */
+    t0Near: T1NearEvent | null;
   };
   /** Caída desde el máximo histórico a esa fecha (máximo de 5 años si el ATH tiene más de 5 años), como las cards. */
   ath: { spx: AthAt | null; qqq: AthAt | null; tqqq: AthAt | null };
@@ -254,10 +260,11 @@ export type TrancheOpts = { volArm?: number; volMode?: 'ratio' | 'hybrid'; /** B
    *  nivel de crisis (HY < CREDIT_CFG.ratio × su mínimo de 12 meses). */
   t1Soft?: { bhtMax: number; ratioMax: number; vixDrop: number };
   /** Cada compra histórica (para marcarla en la gráfica). */ onFire?: (e: BuyEvent) => void;
-  /** Cada día con el aviso informativo «cerca de T1» (TRANCHE_CFG.t1Near). */ onNear?: (e: T1NearEvent) => void };
+  /** Cada día con el aviso informativo «cerca de T1» (TRANCHE_CFG.t1Near). */ onNear?: (e: T1NearEvent) => void;
+  /** Cada día con el aviso informativo «capitulación cercana» (TRANCHE_CFG.t0Near). */ onT0Near?: (e: T1NearEvent) => void };
 /** Día con el aviso «cerca de T1»: condiciones de T1 que faltan (permit, noVeto, creditEase, volVote, extraVote). */
 export type T1NearEvent = { date: string; price: number; missing: string[] };
-/** Racha del aviso «cerca de T1» (días seguidos, admitiendo huecos de hasta `gap` sesiones). */
+/** Racha de un aviso «cerca» de T0 o T1 (días seguidos, admitiendo huecos de hasta `gap` sesiones). */
 export type T1NearStreak = T1NearEvent & { end: string; days: number };
 
 /** Días del aviso → rachas (una marca por racha en la gráfica y un mensaje por racha en las alertas). */
@@ -306,7 +313,7 @@ export function computeTranches(P: PreparedTranches, date: string, sectorRule: S
 
   const ratioAt = (k: number) => (P.vix[k] != null && P.vix3m[k] != null ? (P.vix[k] as number) / (P.vix3m[k] as number) : null);
   let snap: { veto: boolean; volVote: boolean; decelVote: boolean; votes: number; spDd: Num; ndxDd: Num; ratio: Num; boll: boolean; recover: Num; graceLeft: number | null } | null = null;
-  let nearAtD: T1NearEvent | null = null;
+  let nearAtD: T1NearEvent | null = null, near0AtD: T1NearEvent | null = null;
   const checksAt: Partial<Record<TrancheId, Check[]>> = {};
 
   for (let k = 0; k <= D; k++) {
@@ -474,6 +481,17 @@ export function computeTranches(P: PreparedTranches, date: string, sectorRule: S
       if (!fired.T4 && all(t4)) fire('T4', { k, size: 1 });
       else if (!fired.T4 && k - start >= C.t4BackupDays && P.e200[k] != null && p > (P.e200[k] as number)) fire('T4', { k, size: 1, backup: true });
       if (k === D) Object.assign(checksAt, { T0: t0, T1: t1, T2: t2, T3: t3, T4: t4 });
+      // Aviso informativo «capitulación cercana» (no compra; TRANCHE_CFG.t0Near). Requiere VIX3M (desde 2007).
+      if (!fired.T0 && ratio != null) {
+        const N0 = C.t0Near;
+        const deep = spd <= N0.depthFrac * C.sp.t0Depth || (dual && nd <= N0.depthFrac * C.ndx.t0Depth);
+        const fast = (sp10 ?? 0) <= N0.speedFrac * C.sp.t0Speed || (dual && (nd10 ?? 0) <= N0.speedFrac * C.ndx.t0Speed);
+        if (deep && fast && ratio >= N0.ratioMin && oas != null && oas < C.t0Oas) {
+          const ev: T1NearEvent = { date: s.dates[k], price: p, missing: t0.filter((c) => !c.ok).map((c) => c.key) };
+          opts.onT0Near?.(ev);
+          if (k === D) near0AtD = ev;
+        }
+      }
       // Aviso informativo «cerca de T1» (no compra; TRANCHE_CFG.t1Near).
       if (!fired.T1) {
         const N = C.t1Near, b = s.bht?.[k] ?? null, v = P.vix[k], m20 = P.vixMax20[k], mn = P.oasMin252[k];
@@ -536,7 +554,7 @@ export function computeTranches(P: PreparedTranches, date: string, sectorRule: S
       decelVote: sn.decelVote, slope: P.slope[D] != null ? (P.slope[D] as number) * 100 : null, curv: P.curv[D] != null ? (P.curv[D] as number) * 100 : null,
       slopeMin: open ? slopeMin * 100 : null, recover: sn.recover != null ? sn.recover * 100 : null, boll: sn.boll, decelGraceLeft: sn.graceLeft,
       votes: sn.votes, cape: s.cape[D], capeMedian20: s.capeMedian20[D], credit: creditAt(P, D),
-      t1Near: nearAtD,
+      t1Near: nearAtD, t0Near: near0AtD,
     },
     ath: { spx: athAt(s.dates, P.spx, D), qqq: dual ? athAt(s.dates, P.qqq, D) : null, tqqq: dual && s.tqqq ? athAt(s.dates, s.tqqq, D) : null },
     tranches, deployed, leverage, avgPrice, captured, pnl: wavg('pnl'), pnlMix: wavg('pnlMix'),

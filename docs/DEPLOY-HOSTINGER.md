@@ -98,9 +98,12 @@ si sus variables están en `.env.production`):
   `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`; por defecto smtp.gmail.com:465).
 - `ALERT_IGNORE_SOURCES=gurufocus,…` silencia fuentes o corridas; `ALERTS_CRON=off` apaga la revisión.
 
-Por los mismos canales llega también el **aviso informativo «cerca de T1»** (23:30 ET entre semana): el primer día de
-cada racha en que la escalera de compra de QQQ o del S&P 500 está cerca de T1 sin cumplirlo (BHT < 60, volatilidad
-cerca, crédito fuera de crisis, caída en el umbral en los últimos 5 días). No compra; `SIGNAL_ALERTS=off` lo apaga.
+Por los mismos canales llegan también dos **avisos informativos de la escalera de compra** (no compran; el primer día
+de cada racha por ruta; `SIGNAL_ALERTS=off` los apaga):
+- **Capitulación cercana (T0):** caída, velocidad y pánico cerca de los umbrales de T0. A las 15:45 ET con cotizaciones
+  en vivo de Yahoo (la ventana dura 1–3 días) y a las 23:30 ET con los cierres.
+- **Cerca de T1:** BHT < 60, volatilidad cerca, crédito fuera de crisis y caída en el umbral en los últimos 5 días;
+  a las 23:30 ET.
 
 Probar los canales:
 ```bash

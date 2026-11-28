@@ -139,11 +139,11 @@ export function netLadderMarkers(events: NetLadderEvent[] | null | undefined, ti
 
 /** Racha del aviso informativo «cerca de T1» (backend TRANCHE_CFG.t1Near): no es compra. */
 export type T1NearStreak = { date: string; end: string; days: number; price: number; missing: string[] };
-/** «T1?» tenue en el primer día de cada racha; debajo de las compras al ralear (prioridad menor). */
-export function nearLadderMarkers(streaks: T1NearStreak[] | null | undefined, times?: Set<string>): SignalMarker[] {
+/** «T1?» (o «T0?», capitulación cercana, morado) tenue en el primer día de cada racha; debajo de las compras al ralear. */
+export function nearLadderMarkers(streaks: T1NearStreak[] | null | undefined, times?: Set<string>, tranche: 'T0' | 'T1' = 'T1'): SignalMarker[] {
   return (streaks ?? [])
     .filter((e) => !times || times.has(e.date))
-    .map((e) => ({ ...STYLE.near, time: e.date, kind: 'near' as const, priority: 2.5 }));
+    .map((e) => ({ ...STYLE.near, ...(tranche === 'T0' ? { text: 'T0?', color: '#c084fc' } : {}), time: e.date, kind: 'near' as const, priority: tranche === 'T0' ? 2.6 : 2.5 }));
 }
 
 export function sellLadderMarkers(events: SellLadderEvent[] | null | undefined, times?: Set<string>): SignalMarker[] {

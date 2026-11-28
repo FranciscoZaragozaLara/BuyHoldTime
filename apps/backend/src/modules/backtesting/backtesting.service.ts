@@ -11,7 +11,7 @@ import { computeBhtStrategy, type Instrument as StrategyInstrument, type SampleW
 import { computeBhtDrawdowns } from './bht-drawdowns';
 import { NET_RULE, computeReentry, simulateReentry, systemSince } from './reentry';
 import { dayQuote } from './day-quotes';
-import { computeSellTranches, computeTranches, loadTrancheSeries, prepareTranches, t1NearStreaks, type PreparedTranches, type SectorRule, type SellEvent, type BuyEvent, type T1NearEvent, type TrancheRoute } from './tranches';
+import { computeSellTranches, computeTranches, loadTrancheSeries, prepareTranches, t1NearStreaks, type PreparedTranches, type SectorRule, type SellEvent, type BuyEvent, type T1NearEvent, type TrancheRoute, type TrancheSeries, type TranchesResult } from './tranches';
 import { liveTrend } from './trend-regime';
 import { PROVISIONAL_OF, rowsWithProvisional, withProvisional } from './provisional-series';
 
@@ -839,6 +839,27 @@ export class BacktestingService {
     return prepared;
   }
 
+  /**
+   * Escalera de compra de hoy con cotizaciones en vivo (S&P 500, QQQ, VIX, VIX3M de Yahoo) agregadas en memoria como
+   * punto provisional del día: para el aviso de «capitulación cercana» antes del cierre (la BD no se toca). Si el día ya
+   * está guardado o alguna cotización no es de hoy, usa lo guardado. live = true si usó cotizaciones del día.
+   */
+  async getTranchesLive(route: TrancheRoute, today: string): Promise<{ live: boolean; result: TranchesResult | null }> {
+    const base = await this.trancheSeries(route);
+    const s = base.s, lastDate = s.dates[s.dates.length - 1];
+    if (today <= lastDate) return { live: false, result: computeTranches(base, today, 'half') };
+    const [spx, qqq, vix, vix3m] = await Promise.all(['^GSPC', 'QQQ', '^VIX', '^VIX3M'].map((t) => this.getLivePrice(t)));
+    const ok = [spx, qqq, vix, vix3m].every((q: any) => q?.date === today && Number.isFinite(Number(q?.close)));
+    if (!ok) return { live: false, result: computeTranches(base, lastDate, 'half') };
+    const add = <T,>(a: T[] | undefined, v: T) => [...(a ?? []), v];
+    const s2: TrancheSeries = {
+      ...s, dates: add(s.dates, today), spx: add(s.spx, Number(spx.close)), qqq: add(s.qqq, Number(qqq.close)), tqqq: s.tqqq ? add(s.tqqq, null) : undefined,
+      bht: add(s.bht, null), vix: add(s.vix, Number(vix.close)), vix3m: add(s.vix3m, Number(vix3m.close)), oas: add(s.oas, null),
+      cape: add(s.cape, null), capeMedian20: add(s.capeMedian20, s.capeMedian20[s.capeMedian20.length - 1] ?? null),
+    };
+    return { live: true, result: computeTranches(prepareTranches(s2, route), today, 'half') };
+  }
+
   async getBhtTranches(date: string, instrument: string, sector?: string) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? '')) return { error: 'date required (YYYY-MM-DD)' };
     const route: TrancheRoute = instrument === 'voo' || instrument === 'spx' ? 'voo' : 'qqq'; // TQQQ usa QQQ como proxy
@@ -875,10 +896,10 @@ export class BacktestingService {
     if (hit) return hit;
     const P = await this.trancheSeries(route);
     const last = P.s.dates[P.s.dates.length - 1];
-    const buys: BuyEvent[] = [], sells: SellEvent[] = [], nearDays: T1NearEvent[] = [];
-    computeTranches(P, last, 'half', { onFire: (e) => buys.push(e), onNear: (e) => nearDays.push(e) });
+    const buys: BuyEvent[] = [], sells: SellEvent[] = [], nearDays: T1NearEvent[] = [], near0Days: T1NearEvent[] = [];
+    computeTranches(P, last, 'half', { onFire: (e) => buys.push(e), onNear: (e) => nearDays.push(e), onT0Near: (e) => near0Days.push(e) });
     computeSellTranches(P, last, (e) => sells.push(e));
-    const out = { route, buys, sells, net: simulateReentry(P, NET_RULE).netEvents, near: t1NearStreaks(nearDays, P.s.dates) };
+    const out = { route, buys, sells, net: simulateReentry(P, NET_RULE).netEvents, near: t1NearStreaks(nearDays, P.s.dates), near0: t1NearStreaks(near0Days, P.s.dates) };
     this.strategyCache.set(key, out);
     return out;
   }

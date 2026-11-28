@@ -1,4 +1,4 @@
-import { isNewNearStreak, t1NearMessage } from './signal-alerts';
+import { isNewNearStreak, t0NearMessage, t1NearMessage } from './signal-alerts';
 
 describe('aviso «cerca de T1»', () => {
   test('racha nueva tras más de 5 días naturales sin aviso', () => {
@@ -18,6 +18,19 @@ describe('aviso «cerca de T1»', () => {
     expect(m.text).toContain('Precio 638.10 · caída -16.0% desde su máximo · BHT 53.9');
     expect(m.text).toContain('VIX/VIX3M 1.035 · VIX 26.36 (26.6% debajo de su máximo de 20 días)');
     expect(m.text).toContain('Falta para T1: sin veto de crédito, voto de volatilidad');
+    expect(m.text).toContain('Lectura del modelo, no recomendación.');
+  });
+
+  test('capitulación cercana: datos, lo que falta, aviso en vivo y texto cauteloso', () => {
+    const m = t0NearMessage({
+      route: 'qqq', near: { date: '2026-11-20', price: 608.45, missing: ['depth', 'speed', 'panic'] },
+      dd: -19.9, bht: 50.3, ratio: 1.16, vix: 35.89, vixMax20: 35.89, speed10: -7.26, live: true,
+    }, 'BuyHoldTime');
+    expect(m.subject).toBe('BuyHoldTime: capitulación cercana en Nasdaq-100 (QQQ / TQQQ) (antes del cierre)');
+    expect(m.text).toContain('datos en vivo antes del cierre');
+    expect(m.text).toContain('caída -19.9% desde su máximo · -7.3% en 10 días');
+    expect(m.text).toContain('Falta para T0: profundidad de la caída, velocidad de la caída (10 días), pánico (VIX/VIX3M > 1.20)');
+    expect(m.text).toContain('bajas adicionales de 2–22%');
     expect(m.text).toContain('Lectura del modelo, no recomendación.');
   });
 });
