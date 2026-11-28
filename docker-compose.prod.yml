@@ -90,9 +90,23 @@ services:
       REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}
       GURUFOCUS_API_URL: ${GURUFOCUS_API_URL:-}
       GURUFOCUS_API_KEY: ${GURUFOCUS_API_KEY:-}
+      # Alertas de operación (src/modules/ops): cada canal se activa solo si sus variables están definidas.
+      DOMAIN: ${DOMAIN}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+      ALERT_IGNORE_SOURCES: ${ALERT_IGNORE_SOURCES:-}
+      BACKUP_STATUS_DIR: /backups
     volumes:
       # Scripts Python + result_*.json (clona BackTesting junto a este repo)
       - ${BACKTESTING_PATH:-../BackTesting}:/opt/backtesting
+      # Estado de los respaldos (solo lectura) para las alertas
+      - ${BACKUP_DIR:-./backups}:/backups:ro
       # Excel de Yale descargado (persiste entre reinicios)
       - bht_data:/data
     healthcheck:

@@ -82,6 +82,30 @@ dc exec db-backup sh -c 'dropdb buyholdtime && createdb buyholdtime && pg_restor
 dc start backend frontend
 ```
 
+## Monitoreo y alertas
+El backend (`src/modules/ops`) revisa a las 08:30 ET todos los días y a las 23:45 ET entre semana:
+- fuentes de datos **vencidas** o sin datos (el mismo monitor del panel de admin; "atrasada" no alerta);
+- la **última corrida** de cada fuente en `data_source_runs` terminada en error (market-sync, EDGAR, laboratorio,
+  P/E propio del Nasdaq…);
+- **respaldos**: ninguno, el último de hace más de 26 h, un error posterior al último bueno, o la prueba de
+  restauración fallida o de hace más de 8 días (lee `backups/last_*`, montado en solo lectura).
+
+Avisa cuando aparece o se resuelve un problema y recuerda cada 24 h mientras siga. Canales (cada uno se activa solo
+si sus variables están en `.env.production`):
+- **Telegram:** crea un bot con @BotFather → `TELEGRAM_BOT_TOKEN`; escríbele un mensaje y toma tu `chat.id` de
+  `https://api.telegram.org/bot<TOKEN>/getUpdates` → `TELEGRAM_CHAT_ID`.
+- **Correo (Gmail):** contraseña de aplicación de Google → `SMTP_USER`, `SMTP_PASS`, `ALERT_EMAIL_TO` (opcionales
+  `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`; por defecto smtp.gmail.com:465).
+- `ALERT_IGNORE_SOURCES=gurufocus,…` silencia fuentes o corridas; `ALERTS_CRON=off` apaga la revisión.
+
+Probar los canales:
+```bash
+dc exec -T -w /repo/apps/backend backend npx ts-node -r tsconfig-paths/register prisma/test-alert.ts
+```
+Si el backend se cae no puede avisar: da de alta un monitor externo gratuito (UptimeRobot, Better Stack…) sobre
+`https://tudominio.com/` y `https://tudominio.com/backend/health` (responde `{"ok":true,"db":true}`, 503 si la base
+no contesta).
+
 ## Si el backend queda "unhealthy" tras restaurar el dump (error P3009)
 Pasa cuando la base de origen tiene cambios de esquema aplicados sin registrar en
 `_prisma_migrations` (por ejemplo con `prisma db push`). Prisma intenta aplicar esas migraciones

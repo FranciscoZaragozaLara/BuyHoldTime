@@ -15,6 +15,7 @@ import { MarginDebtModule } from './modules/margin-debt/margin-debt.module';
 import { BacktestingModule } from './modules/backtesting/backtesting.module';
 import { MarketDataModule } from './modules/market-data/market-data.module';
 import { ExperimentalModule } from './modules/experimental/experimental.module';
+import { OpsModule } from './modules/ops/ops.module';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { ExperimentalModule } from './modules/experimental/experimental.module';
     BacktestingModule,
     MarketDataModule,
     ExperimentalModule,
+    OpsModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
