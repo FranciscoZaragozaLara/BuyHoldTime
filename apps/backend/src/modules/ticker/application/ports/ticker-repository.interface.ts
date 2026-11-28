@@ -19,6 +19,8 @@ export interface ITickerRepository {
   findAllCloses(): Promise<Map<string, Close[]>>;
   /** Ingresos, EPS y utilidad operativa trimestrales de EDGAR (historical_eps_quarterly) de todos los tickers, por símbolo. */
   findAllQuarterlyFundamentals(): Promise<Map<string, QuarterFundamentals[]>>;
+  /** Serie de bt_market_data (fecha ISO, cierre), en orden ascendente. */
+  findMarketSeries(ticker: string): Promise<Array<{ date: string; value: number }>>;
 }
 
 export const ITickerRepositorySymbol = Symbol('ITickerRepository');

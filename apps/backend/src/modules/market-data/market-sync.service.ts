@@ -578,7 +578,7 @@ export class MarketSyncService {
       { ticker: 'CAPE', name: 'CAPE', purpose: 'Shiller CAPE — valuación R1', source: 'Shiller', api: 'BackTesting/data/shiller_daily.csv → bt_shiller_daily', kind: 'cape' },
       // Después de ^GSPC (el EPS implícito usa el cierre del S&P 500 de la fecha de corte) y antes del recálculo del termómetro.
       { ticker: 'SPX_FWD_EPS', name: 'SPX_FWD_EPS', purpose: 'EPS estimado S&P 500 (P/E de Birinyi) — Fwd PE del semáforo', source: 'WSJ / Birinyi', api: 'https://www.wsj.com/market-data/stocks/peyields', kind: 'wsjpe' },
-      { ticker: 'NDX_PE', name: 'NDX_PE', purpose: 'P/E Nasdaq 100 (trailing + estimado) — P/E mensual QQQ/TQQQ', source: 'WSJ / Birinyi', api: 'https://www.wsj.com/market-data/stocks/peyields', kind: 'wsjpe' },
+      { ticker: 'NDX_PE', name: 'NDX_PE', purpose: 'P/E Nasdaq 100 (trailing + estimado) — solo interno; lo público es el propio (NDX_PE_EDGAR)', source: 'WSJ / Birinyi', api: 'https://www.wsj.com/market-data/stocks/peyields', kind: 'wsjpe' },
     ];
 
     const send = (obj: any) => {

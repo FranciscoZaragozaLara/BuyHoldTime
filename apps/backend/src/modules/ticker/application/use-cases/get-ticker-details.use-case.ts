@@ -7,6 +7,7 @@ import { FastSyncTickersUseCase, LIVE_QUOTE_MAX_AGE_MS } from './fast-sync-ticke
 import { fundamentals, type Fundamentals, type QuarterFundamentals } from '../../domain/fundamentals-ttm';
 import { publicSnapshot } from '../../domain/public-snapshot';
 import { epsProjection, type EpsProjection } from '../../domain/eps-projection';
+import { OWN_FUND_PE_SERIES, ownMonthlyPeEntries } from '../../domain/own-fund-pe';
 
 export interface TickerDetailsDto {
   ticker: Ticker;
@@ -65,6 +66,13 @@ export class GetTickerDetailsUseCase {
       }
       // El resto de las cotizaciones en segundo plano (~3.5 s), e invalida la caché de la lista del frontend.
       this.fastSyncTickersUseCase.refreshAllInBackground();
+    }
+
+    // QQQ/TQQQ: P/E mensual propio (EDGAR) en lugar del guardado de GuruFocus y WSJ/Birinyi (domain/own-fund-pe.ts).
+    const ownPe = OWN_FUND_PE_SERIES[cleanSymbol];
+    if (ownPe) {
+      const entries = ownMonthlyPeEntries(await this.tickerRepository.findMarketSeries(ownPe));
+      ticker = Object.assign(Object.create(Object.getPrototypeOf(ticker)), ticker, { historicalEpsQuarterly: entries }) as Ticker;
     }
 
     const historicalPrices = await this.tickerRepository.findHistoricalPrices(ticker.id, limit);

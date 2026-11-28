@@ -2,13 +2,13 @@ import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { databaseUrl } from './db-url';
-import { fetchWsjPeHtml, MonthlyPeEntry, parseWsjPeYields, setMonthlyPe, WSJ_NDX } from '../src/modules/market-data/wsj-pe';
+import { fetchWsjPeHtml, parseWsjPeYields, WSJ_NDX } from '../src/modules/market-data/wsj-pe';
 
 // P/E del Nasdaq 100 automático desde la tabla de WSJ (Birinyi Associates, viernes):
 // - NDX_PE (trailing) y NDX_FWD_PE (estimado a 12 meses) en bt_market_data, fecha de corte, source 'wsj-birinyi'.
-// - QQQ/TQQQ: el trailing va a la entrada del mes en historical_eps_quarterly (la que usan las tablas
-//   de precios para el EPS implícito). Sustituye la captura manual de GuruFocus (source/nasdaq_100_pe.js);
-//   la historia anterior queda como está. Idempotente. Lo corre el cron diario de market-sync (07:15 ET).
+// Solo de uso interno (licencia): el P/E que se publica del Nasdaq 100 y de QQQ/TQQQ es el propio (NDX_PE_EDGAR,
+// BackTesting experimental/feeds/ndx_pe.py; la ficha lo sirve con domain/own-fund-pe.ts). Ya no escribe en
+// historical_eps_quarterly de QQQ/TQQQ. Idempotente. Lo corre el cron diario de market-sync (07:15 ET).
 const adapter = new PrismaPg({ connectionString: databaseUrl() });
 const prisma = new PrismaClient({ adapter });
 
@@ -27,13 +27,7 @@ async function main() {
   if (!row.trailing) throw new Error(`WSJ sin P/E trailing del Nasdaq 100 para ${row.asOf}`);
   await upsertSeries('NDX_PE', row.asOf, row.trailing);
   if (row.estimate) await upsertSeries('NDX_FWD_PE', row.asOf, row.estimate);
-  for (const symbol of ['QQQ', 'TQQQ']) {
-    const t = await prisma.ticker.findFirst({ where: { symbol }, select: { id: true, historicalEpsQuarterly: true } });
-    if (!t) { console.warn(`${symbol} no está en tickers`); continue; }
-    const entries = setMonthlyPe((t.historicalEpsQuarterly as MonthlyPeEntry[] | null) ?? [], row.asOf, row.trailing);
-    await prisma.ticker.update({ where: { id: t.id }, data: { historicalEpsQuarterly: entries as any } });
-  }
-  console.log(`NDX ${row.asOf}: P/E trailing ${row.trailing} · estimado ${row.estimate ?? '—'} → QQQ/TQQQ ${row.asOf.slice(0, 7)}`);
+  console.log(`NDX ${row.asOf}: P/E trailing ${row.trailing} · estimado ${row.estimate ?? '—'}`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); }).finally(() => prisma.$disconnect());

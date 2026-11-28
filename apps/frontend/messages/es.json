@@ -963,7 +963,7 @@
         },
         "ndx_pe": {
           "name": "P/E Nasdaq 100 (WSJ / Birinyi)",
-          "feeds": "P/E mensual de QQQ/TQQQ (EPS implícito en tablas de precios)"
+          "feeds": "Solo interno (comparación); la gráfica y la ficha de QQQ/TQQQ usan el P/E propio con EDGAR"
         }
       },
       "noRuns": "sin registro",

@@ -184,6 +184,11 @@ export class TickerRepositoryImpl implements ITickerRepository {
     });
   }
 
+  async findMarketSeries(ticker: string): Promise<Array<{ date: string; value: number }>> {
+    const rows = await this.prisma.btMarketData.findMany({ where: { ticker }, select: { date: true, close: true }, orderBy: { date: 'asc' } });
+    return rows.map((r) => ({ date: r.date.toISOString().slice(0, 10), value: Number(r.close) }));
+  }
+
   async findLatestSnapshot(symbol: string): Promise<any | null> {
     const stock = await this.prisma.stock.findFirst({
       where: { ticker: { equals: symbol, mode: 'insensitive' } },
