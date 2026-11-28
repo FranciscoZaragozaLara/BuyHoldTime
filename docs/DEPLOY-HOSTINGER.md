@@ -98,8 +98,11 @@ si sus variables están en `.env.production`):
   `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`; por defecto smtp.gmail.com:465).
 - `ALERT_IGNORE_SOURCES=gurufocus,…` silencia fuentes o corridas; `ALERTS_CRON=off` apaga la revisión.
 
-Por los mismos canales llegan también dos **avisos informativos de la escalera de compra** (no compran; el primer día
-de cada racha por ruta; `SIGNAL_ALERTS=off` los apaga):
+Por los mismos canales llegan los **avisos de las escaleras** de QQQ y del S&P 500 (`SIGNAL_ALERTS=off` los apaga):
+- **Acciones reales del día** (23:30 ET, con los cierres): compras T0–T4, ventas V1–V5 y red de seguridad (R), un
+  mensaje por acción con el tramo, la mezcla 1×/3× y la regla que se cumplió.
+
+Y dos **avisos informativos** que no compran (el primer día de cada racha por ruta):
 - **Capitulación cercana (T0):** caída, velocidad y pánico cerca de los umbrales de T0. A las 15:45 ET con cotizaciones
   en vivo de Yahoo (la ventana dura 1–3 días) y a las 23:30 ET con los cierres.
 - **Cerca de T1:** BHT < 60, volatilidad cerca, crédito fuera de crisis y caída en el umbral en los últimos 5 días;
