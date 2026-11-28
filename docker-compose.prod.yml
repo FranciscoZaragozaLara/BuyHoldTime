@@ -41,6 +41,29 @@ services:
       retries: 10
     networks: [internal]
 
+  # Respaldos diarios de Postgres con rotación y prueba de restauración semanal (deploy/db-backup.sh).
+  # Los archivos quedan en BACKUP_DIR del host (por defecto ./backups, fuera de git): cópialos también fuera de la VPS.
+  db-backup:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    depends_on:
+      database:
+        condition: service_healthy
+    entrypoint: ["sh", "/opt/db-backup.sh", "loop"]
+    environment:
+      PGHOST: database
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: buyholdtime
+      BACKUP_TIME: ${BACKUP_TIME:-03:30}
+      BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-7}
+      BACKUP_KEEP_WEEKLY: ${BACKUP_KEEP_WEEKLY:-5}
+      BACKUP_KEEP_MONTHLY: ${BACKUP_KEEP_MONTHLY:-12}
+    volumes:
+      - ./deploy/db-backup.sh:/opt/db-backup.sh:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    networks: [internal]
+
   backend:
     build:
       context: .

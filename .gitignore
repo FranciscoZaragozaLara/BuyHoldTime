@@ -33,3 +33,6 @@ dist-ssr
 # Secretos de entorno
 .env
 .env.production
+
+# Respaldos de Postgres del servicio db-backup (docker-compose.prod.yml)
+/backups/

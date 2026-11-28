@@ -54,9 +54,32 @@ git pull && docker compose --env-file .env.production -f docker-compose.prod.yml
 ```
 
 ## Copias de seguridad
+El servicio `db-backup` (`deploy/db-backup.sh`, imagen `postgres:15-alpine`) respalda la base todos los días a las
+`BACKUP_TIME` UTC (03:30 por defecto, antes de los crons de la mañana) con `pg_dump -Fc`, verifica que el archivo se
+pueda leer y rota: 7 diarios, 5 de domingo y 12 del día 1 (`BACKUP_KEEP_DAILY/WEEKLY/MONTHLY`). Los domingos restaura
+el respaldo en una base temporal (`buyholdtime_restore_test`), compara tablas clave con la base en vivo y la borra.
+Los archivos quedan en `BACKUP_DIR` del host (por defecto `./backups`, ignorado por git); el estado, en
+`backups/last_ok`, `last_error` y `last_restore_test`. La base de desarrollo (~1.2 GB) da un respaldo de ~120 MB en
+~7 s y su restauración tarda ~15 s; hay que contar con ~2× el tamaño de la base libre para la prueba de restauración.
+
 ```bash
-docker compose --env-file .env.production -f docker-compose.prod.yml exec -T database \
-  pg_dump -U postgres -Fc buyholdtime > backup-$(date +%F).dump
+dc() { docker compose --env-file .env.production -f docker-compose.prod.yml "$@"; }
+dc logs db-backup                                   # corridas
+dc exec db-backup sh /opt/db-backup.sh once          # respaldo ahora (p. ej. antes de un deploy)
+dc exec db-backup sh /opt/db-backup.sh restore-test  # probar la restauración ahora
+cat backups/last_ok backups/last_restore_test
+```
+
+**Fuera de la VPS (pendiente, decisión del usuario):** un respaldo que solo vive en el mismo disco no protege si se
+pierde la VPS. Opciones: snapshots semanales del panel de Hostinger, o copiar `backups/` a otro lado (p. ej. `rclone`
+a Backblaze B2 / S3, o `rsync` a tu Mac) con un cron del host.
+
+**Restaurar** (reemplaza la base; primero un respaldo de lo actual):
+```bash
+dc exec db-backup sh /opt/db-backup.sh once
+dc stop backend frontend
+dc exec db-backup sh -c 'dropdb buyholdtime && createdb buyholdtime && pg_restore --no-owner -d buyholdtime /backups/daily/ARCHIVO.dump'
+dc start backend frontend
 ```
 
 ## Si el backend queda "unhealthy" tras restaurar el dump (error P3009)
