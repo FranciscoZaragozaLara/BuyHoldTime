@@ -236,6 +236,16 @@ export type TrancheOpts = { volArm?: number; volMode?: 'ratio' | 'hybrid'; /** B
    *  positiva (por defecto TRANCHE_CFG.decelGrace; undefined = sin gracia, la regla v1.3 original); decelLatch (estudio)
    *  = una vez cumplida en el episodio cuenta hasta que el episodio cierra. */
   decelGrace?: number; decelLatch?: boolean;
+  /** Estudio (prisma/t1-credit-study.ts): el permiso de T1 vale si la caída tocó el umbral en las últimas N sesiones del episodio. */
+  permitLookback?: number;
+  /** Estudio: el veto de crédito solo cuenta los días con dato de crédito nuevo (no los repetidos por feriados o rezago). */
+  vetoFresh?: boolean;
+  /** Estudio: el veto exige además crédito en nivel de peligro: HY ≥ vetoMinRatio × su mínimo de 12 meses. */
+  vetoMinRatio?: number;
+  /** Estudio: T1 compra aunque haya veto o falte el voto de volatilidad si el BHT es barato (< bhtMax), la volatilidad se
+   *  acerca (VIX/VIX3M ≤ ratioMax o VIX ≥ vixDrop bajo su máximo de 20 días, con máximo ≥ 25) y el crédito no está en
+   *  nivel de crisis (HY < CREDIT_CFG.ratio × su mínimo de 12 meses). */
+  t1Soft?: { bhtMax: number; ratioMax: number; vixDrop: number };
   /** Cada compra histórica (para marcarla en la gráfica). */ onFire?: (e: BuyEvent) => void };
 /** Compra histórica de la escalera: tranche, fecha, precio de referencia, tamaño (0.5 = medio tranche) y si fue el respaldo de T4. */
 export type BuyEvent = { date: string; id: TrancheId; price: number; size: number; backup: boolean };
@@ -267,7 +277,7 @@ export function computeTranches(P: PreparedTranches, date: string, sectorRule: S
   let armed = false, volOnAt = -1, armedAt = -1, lvlOnAt = -1, armPeak = 0;
   const volRelease = opts.volRelease ?? 1, volCancel = opts.volCancel ?? 1, volPeakDrop = opts.volPeakDrop;
   let volSignal: 'ratio' | 'level' | null = null;
-  let bollAt = -1, curvRun = 0, slopeMin = 0, curvAt = -1;
+  let bollAt = -1, curvRun = 0, slopeMin = 0, curvAt = -1, permitAt = -1;
   const fired: Partial<Record<TrancheId, { k: number; size: number; backup?: boolean }>> = {};
 
   const ratioAt = (k: number) => (P.vix[k] != null && P.vix3m[k] != null ? (P.vix[k] as number) / (P.vix3m[k] as number) : null);
@@ -310,7 +320,9 @@ export function computeTranches(P: PreparedTranches, date: string, sectorRule: S
     const oas = P.oas[k];
     const o5 = k >= 5 ? P.oas[k - 5] : null;
     const veto = oas != null && P.oasMax63[k] != null && P.oasSma20[k] != null && oas >= (P.oasMax63[k] as number) && oas > (P.oasSma20[k] as number)
-      && (opts.vetoRise5 == null || (o5 != null && oas - o5 >= opts.vetoRise5));
+      && (opts.vetoRise5 == null || (o5 != null && oas - o5 >= opts.vetoRise5))
+      && (!opts.vetoFresh || s.oas[k] != null)
+      && (opts.vetoMinRatio == null || (P.oasMin252[k] != null && oas >= opts.vetoMinRatio * (P.oasMin252[k] as number)));
     // Crisis de crédito: T1–T3 esperan alivio del crédito o un BHT bajo (CREDIT_CFG).
     const cr = useCredit ? creditAt(P, k) : null;
     const bk = s.bht?.[k] ?? null;
@@ -370,6 +382,15 @@ export function computeTranches(P: PreparedTranches, date: string, sectorRule: S
     const decelVote = curvVote || boll;
     const votes = (volVote ? 1 : 0) + (decelVote ? 1 : 0);
 
+    if (open && permit) permitAt = k;
+    // Estudio t1Soft: BHT barato + volatilidad cerca + crédito lejos de crisis.
+    let soft = false;
+    if (opts.t1Soft && open) {
+      const T = opts.t1Soft, b = s.bht?.[k] ?? null, v = P.vix[k], m20 = P.vixMax20[k], mn = P.oasMin252[k];
+      const volNear = (ratio != null && ratio <= T.ratioMax) || (v != null && m20 != null && m20 >= 25 && v <= (1 - T.vixDrop) * m20);
+      soft = b != null && b < T.bhtMax && volNear && oas != null && mn != null && oas < CREDIT_CFG.ratio * mn;
+    }
+    const permitT1 = permit || (opts.permitLookback != null && open && permitAt >= start && k - permitAt <= opts.permitLookback);
     if (open) {
       const spd = spDd ?? 0, nd = ndxDd ?? 0;
       // T0 · capitulación (una vez por episodio)
@@ -385,10 +406,10 @@ export function computeTranches(P: PreparedTranches, date: string, sectorRule: S
       // T1 · pánico terminando
       const sectorNow = dual && permitNdx && !permitSp;
       const t1 = [
-        { key: 'permit', ok: permit, value: dual ? nd : spd, need: dual ? C.ndx.permit : C.sp.permit },
-        { key: 'noVeto', ok: !veto || opts.vetoT1 === false },
+        { key: 'permit', ok: permitT1, value: dual ? nd : spd, need: dual ? C.ndx.permit : C.sp.permit },
+        { key: 'noVeto', ok: !veto || opts.vetoT1 === false || soft },
         ...creditChecks,
-        { key: 'volVote', ok: volVote },
+        { key: 'volVote', ok: volVote || soft },
         ...(sectorNow && sectorRule === 'extraVote' ? [{ key: 'extraVote', ok: decelVote }] : []),
       ];
       // T2 · desaceleración confirmada (caída alcanzada en el episodio)
