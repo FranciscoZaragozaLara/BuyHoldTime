@@ -11,7 +11,7 @@ import { computeBhtStrategy, type Instrument as StrategyInstrument, type SampleW
 import { computeBhtDrawdowns } from './bht-drawdowns';
 import { NET_RULE, computeReentry, simulateReentry, systemSince } from './reentry';
 import { dayQuote } from './day-quotes';
-import { computeSellTranches, computeTranches, loadTrancheSeries, prepareTranches, type PreparedTranches, type SectorRule, type SellEvent, type BuyEvent, type TrancheRoute } from './tranches';
+import { computeSellTranches, computeTranches, loadTrancheSeries, prepareTranches, t1NearStreaks, type PreparedTranches, type SectorRule, type SellEvent, type BuyEvent, type T1NearEvent, type TrancheRoute } from './tranches';
 import { liveTrend } from './trend-regime';
 import { PROVISIONAL_OF, rowsWithProvisional, withProvisional } from './provisional-series';
 
@@ -875,10 +875,10 @@ export class BacktestingService {
     if (hit) return hit;
     const P = await this.trancheSeries(route);
     const last = P.s.dates[P.s.dates.length - 1];
-    const buys: BuyEvent[] = [], sells: SellEvent[] = [];
-    computeTranches(P, last, 'half', { onFire: (e) => buys.push(e) });
+    const buys: BuyEvent[] = [], sells: SellEvent[] = [], nearDays: T1NearEvent[] = [];
+    computeTranches(P, last, 'half', { onFire: (e) => buys.push(e), onNear: (e) => nearDays.push(e) });
     computeSellTranches(P, last, (e) => sells.push(e));
-    const out = { route, buys, sells, net: simulateReentry(P, NET_RULE).netEvents };
+    const out = { route, buys, sells, net: simulateReentry(P, NET_RULE).netEvents, near: t1NearStreaks(nearDays, P.s.dates) };
     this.strategyCache.set(key, out);
     return out;
   }

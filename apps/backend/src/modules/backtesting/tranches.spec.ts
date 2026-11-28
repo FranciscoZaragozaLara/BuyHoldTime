@@ -1,4 +1,4 @@
-import { athAt, capeMedian20, computeSellTranches, computeTranches, creditAt, prepareTranches, TRANCHE_CFG, type TrancheSeries } from './tranches';
+import { athAt, capeMedian20, computeSellTranches, computeTranches, creditAt, prepareTranches, t1NearStreaks, TRANCHE_CFG, type TrancheSeries } from './tranches';
 
 // Serie sintética: 300 sesiones subiendo despacio y luego un desplome de 10 sesiones (−20%).
 function series(opts: { oasRising?: boolean } = {}): TrancheSeries {
@@ -162,3 +162,12 @@ describe('módulo de reentrada por tranches', () => {
   });
 });
 
+
+describe('aviso «cerca de T1»', () => {
+  test('rachas: días seguidos con huecos de hasta 3 sesiones; conserva el primer día', () => {
+    const dates = ['2026-11-19', '2026-11-20', '2026-11-23', '2026-11-24', '2026-11-25', '2026-11-27', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'];
+    const ev = (date: string) => ({ date, price: 1, missing: ['volVote'] });
+    const r = t1NearStreaks([ev('2026-11-23'), ev('2026-11-24'), ev('2026-11-27'), ev('2026-12-04')], dates);
+    expect(r.map((x: any) => [x.date, x.end, x.days])).toEqual([['2026-11-23', '2026-11-27', 3], ['2026-12-04', '2026-12-04', 1]]);
+  });
+});

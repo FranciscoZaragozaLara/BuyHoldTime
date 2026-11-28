@@ -98,6 +98,10 @@ si sus variables están en `.env.production`):
   `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`; por defecto smtp.gmail.com:465).
 - `ALERT_IGNORE_SOURCES=gurufocus,…` silencia fuentes o corridas; `ALERTS_CRON=off` apaga la revisión.
 
+Por los mismos canales llega también el **aviso informativo «cerca de T1»** (23:30 ET entre semana): el primer día de
+cada racha en que la escalera de compra de QQQ o del S&P 500 está cerca de T1 sin cumplirlo (BHT < 60, volatilidad
+cerca, crédito fuera de crisis, caída en el umbral en los últimos 5 días). No compra; `SIGNAL_ALERTS=off` lo apaga.
+
 Probar los canales:
 ```bash
 dc exec -T -w /repo/apps/backend backend npx ts-node -r tsconfig-paths/register prisma/test-alert.ts

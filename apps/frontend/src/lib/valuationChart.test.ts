@@ -1,6 +1,6 @@
 import { TOKENS } from './designTokens';
 import { describe, expect, it } from 'vitest';
-import { athDrawdownLine, buildValuationChart, buyLadderMarkers, mergeBuyLabels, mergeSellLabels, netLadderMarkers, NET_COLOR, sellLadderMarkers, signalMarkers, signalState, thinMarkers, DEATH_CROSS_MIN_BHT, MERGED_MARKER_SIZE, CROSS_MIN_SESSIONS, SIGNAL_REPEAT, type ChartPoint, type DailyValuation, type MonthlyRow } from './valuationChart';
+import { athDrawdownLine, buildValuationChart, buyLadderMarkers, nearLadderMarkers, mergeBuyLabels, mergeSellLabels, netLadderMarkers, NET_COLOR, sellLadderMarkers, signalMarkers, signalState, thinMarkers, DEATH_CROSS_MIN_BHT, MERGED_MARKER_SIZE, CROSS_MIN_SESSIONS, SIGNAL_REPEAT, type ChartPoint, type DailyValuation, type MonthlyRow } from './valuationChart';
 
 const monthly: MonthlyRow[] = [
   { date: '1989-11', sp500Price: 340, peRatio: 14, shillerPe: 17 },
@@ -209,5 +209,18 @@ describe('athDrawdownLine', () => {
     const m = [...buyLadderMarkers([{ date: day(5), id: 'T1', price: 1, size: 1, backup: false }]), ...netLadderMarkers([{ date: day(2), rule: 'Ds', pct: 50, price: 1 }])];
     const thin = thinMarkers(m, (t) => Number(t.slice(8, 10)), 10);
     expect(thin.map((x) => x.text)).toEqual(['T1·R50', '']);
+  });
+});
+
+describe('aviso «cerca de T1» en la gráfica', () => {
+  it('una marca tenue «T1?» por racha, solo en fechas de la gráfica y debajo de las compras al ralear', () => {
+    const m = nearLadderMarkers([
+      { date: '2026-11-23', end: '2026-11-27', days: 4, price: 651.03, missing: ['permit', 'volVote'] },
+      { date: '1900-01-02', end: '1900-01-02', days: 1, price: 1, missing: [] },
+    ], new Set(['2026-11-23']));
+    expect(m).toHaveLength(1);
+    expect(m[0]).toMatchObject({ time: '2026-11-23', text: 'T1?', kind: 'near', position: 'belowBar' });
+    const buy = buyLadderMarkers([{ date: '2026-11-24', id: 'T1', price: 1, size: 1, backup: false }])[0];
+    expect(m[0].priority).toBeLessThan(buy.priority);
   });
 });

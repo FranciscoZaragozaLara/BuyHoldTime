@@ -22,6 +22,8 @@ type Result = {
     volSignal?: 'ratio' | 'level' | null; vix?: number | null; vixMax20?: number | null; bht?: number | null;
     decelVote: boolean; slope: number | null; curv: number | null; slopeMin: number | null; recover: number | null; boll: boolean; decelGraceLeft?: number | null; votes: number; cape: number | null; capeMedian20: number | null;
     credit?: CreditState;
+    /** Aviso informativo «cerca de T1» (backend TRANCHE_CFG.t1Near): no compra. */
+    t1Near?: { date: string; price: number; missing: string[] } | null;
   };
   ath?: { spx: Ath | null; qqq: Ath | null; tqqq?: Ath | null };
   tranches: Tranche[]; deployed: number; leverage: number; avgPrice: number | null; captured: number | null; pnl?: number | null; pnlMix?: number | null;
@@ -81,6 +83,7 @@ const T = {
     volFallback: 'respaldo con niveles de VIX (sin VIX3M antes de 2007)', armed: 'armado el', notArmed: 'no se armó en este episodio', orLevel: 'o nivel:', max20: 'máx 20d', ratio: 'VIX/VIX3M', volA: 'A · Curva VIX/VIX3M', volArmRule: 'se arma > 1.05 y se activa al bajar de 1', volB: 'B · Caída del VIX', volNow: 'hoy', volFromMax: 'vs su máx. de 20 días', volNeed: 'requiere ≤ −25%, VIX ≤', volMaxNeed: 'máx. ≥ 25', volBht: 'y BHT', needLt: 'requiere < 50, o < 55 con CAPE ≤ 1.25× su mediana 20a', volEither: 'Basta A o B.',
     slope: 'pendiente EMA50', recover: 'recuperó', boll: 'reingreso a la banda de Bollinger −2σ', grace: (n: number) => `la pendiente ya cruzó a positiva: el voto sigue ${n} ${n === 1 ? 'sesión' : 'sesiones'} más`, phaseDone: 'la pendiente cruzó a positiva: fase de desaceleración terminada', capeVs: 'CAPE vs mediana 20 años',
     tranche: 'Tranche', weight: 'Peso', mix: 'Mezcla', status: 'Estado', fired: 'Disparado', today: 'Hoy', pending: 'Falta', backup: 'respaldo (12 meses sobre la EMA200)', halfSize: 'medio tamaño',
+    nearT1: 'Cerca de la ventana de compra T1', nearT1Note: 'BHT < 60, volatilidad cerca y crédito fuera de crisis, pero aún no se cumplen todas las condiciones. Históricamente estas situaciones terminaron en rebote en unos casos y en caídas mayores en otros; conviene revisar el contexto (noticias, resultados, crédito) antes de decidir. Lectura del modelo, no recomendación.',
     names: { T0: 'Capitulación', T1: 'Pánico terminando', T2: 'Desaceleración', T3: 'Validación', T4: 'Valuación profunda' } as Record<string, string>,
     pnlTitle: 'Cambio del precio de referencia desde el disparo hasta esta fecha', pnlMixTitle: 'P&L de la mezcla 1×/3× (el 3× con su propio precio)', pnlTotal: 'P&L',
     deployed: 'Desplegado', lev: 'apalancamiento', avg: 'precio promedio', captured: 'de la caída capturada',
@@ -99,6 +102,7 @@ const T = {
     volFallback: 'VIX-level fallback (no VIX3M before 2007)', armed: 'armed on', notArmed: 'not armed in this episode', orLevel: 'or level:', max20: '20d high', ratio: 'VIX/VIX3M', volA: 'A · VIX/VIX3M curve', volArmRule: 'arms > 1.05, fires when it drops below 1', volB: 'B · VIX drop', volNow: 'today', volFromMax: 'vs its 20-day high', volNeed: 'needs ≤ −25%, VIX ≤', volMaxNeed: 'high ≥ 25', volBht: 'and BHT', needLt: 'needs < 50, or < 55 with CAPE ≤ 1.25× its 20y median', volEither: 'A or B is enough.',
     slope: 'EMA50 slope', recover: 'recovered', boll: 'back inside the −2σ Bollinger band', grace: (n: number) => `the slope already turned positive: the vote stays valid ${n} more ${n === 1 ? 'session' : 'sessions'}`, phaseDone: 'the slope turned positive: deceleration phase over', capeVs: 'CAPE vs 20-year median',
     tranche: 'Tranche', weight: 'Weight', mix: 'Mix', status: 'Status', fired: 'Fired', today: 'Today', pending: 'Missing', backup: 'backup (12 months above the EMA200)', halfSize: 'half size',
+    nearT1: 'Close to the T1 buying window', nearT1Note: 'BHT < 60, volatility near and credit out of crisis, but not every condition is met yet. Historically these situations ended in a rebound in some cases and in deeper drops in others; check the context (news, earnings, credit) before deciding. Model reading, not a recommendation.',
     names: { T0: 'Capitulation', T1: 'Panic ending', T2: 'Deceleration', T3: 'Validation', T4: 'Deep value' } as Record<string, string>,
     pnlTitle: 'Reference price change from the trigger to this date', pnlMixTitle: 'P&L of the 1×/3× mix (the 3× at its own price)', pnlTotal: 'P&L',
     deployed: 'Deployed', lev: 'leverage', avg: 'average price', captured: 'of the drawdown captured',
@@ -294,6 +298,12 @@ export default function BhtTranchesView({ date, locale, initialRoute = 'qqq', ch
                         <span className="text-favorable-300 font-bold">{x.status === 'today' ? t.today : t.fired} {x.date} @ {money(x.price)}{x.pnl != null && <PnL v={x.pnl} title={t.pnlTitle} />}{x.pnlMix != null && x.lev3x > 0 && <span className="font-normal text-slate-400"> · {t.mix.toLowerCase()} <PnL v={x.pnlMix} title={t.pnlMixTitle} bare /></span>}{x.size < 1 && <span className="font-normal text-caution-300"> · {t.halfSize}</span>}{x.backup && <span className="font-normal text-slate-400"> · {t.backup}</span>}</span>
                       ) : !r.episode ? <span className="text-slate-600">—</span> : (
                         <span className="text-slate-400">{t.pending}: {missing.map((c) => trancheCheckText(c, locale)).join(' · ') || '—'}</span>
+                      )}
+                      {x.id === 'T1' && x.status === 'pending' && r.today.t1Near && (
+                        <div className="mt-1 rounded-md border border-caution-500/40 bg-caution-500/10 px-2 py-1 font-sans text-[11px] leading-snug">
+                          <span className="font-bold text-caution-300">⚠ {t.nearT1}</span>
+                          <span className="text-slate-300"> · {t.nearT1Note}</span>
+                        </div>
                       )}
                       <RuleKey id={x.id} es={es} />
                     </td>

@@ -79,7 +79,7 @@ export function buildValuationChart(monthly: MonthlyRow[], daily: DailyValuation
   return out;
 }
 
-export type SignalKind = 'max' | 'strong' | 'buy' | 'starter' | 'danger' | 'sell' | 'golden' | 'death';
+export type SignalKind = 'max' | 'strong' | 'buy' | 'starter' | 'danger' | 'sell' | 'golden' | 'death' | 'near';
 export type SignalMarker = {
   time: string; kind: SignalKind;
   /** 3 cruce · 2 entrada a un estado / subida de nivel · 1 recordatorio mensual (para el raleo por zoom). */
@@ -137,6 +137,15 @@ export function netLadderMarkers(events: NetLadderEvent[] | null | undefined, ti
     }));
 }
 
+/** Racha del aviso informativo «cerca de T1» (backend TRANCHE_CFG.t1Near): no es compra. */
+export type T1NearStreak = { date: string; end: string; days: number; price: number; missing: string[] };
+/** «T1?» tenue en el primer día de cada racha; debajo de las compras al ralear (prioridad menor). */
+export function nearLadderMarkers(streaks: T1NearStreak[] | null | undefined, times?: Set<string>): SignalMarker[] {
+  return (streaks ?? [])
+    .filter((e) => !times || times.has(e.date))
+    .map((e) => ({ ...STYLE.near, time: e.date, kind: 'near' as const, priority: 2.5 }));
+}
+
 export function sellLadderMarkers(events: SellLadderEvent[] | null | undefined, times?: Set<string>): SignalMarker[] {
   return (events ?? [])
     .filter((e) => !times || times.has(e.date))
@@ -157,6 +166,7 @@ const STYLE: Record<SignalKind, Omit<SignalMarker, 'time' | 'kind' | 'priority'>
   sell: { position: 'aboveBar', color: TOKENS.elevated, shape: 'arrowDown', text: 'Vende', size: 1 },
   golden: { position: 'belowBar', color: TOKENS.caution, shape: 'arrowUp', text: 'Golden Cross', size: 1.1 },
   death: { position: 'aboveBar', color: '#94a3b8', shape: 'arrowDown', text: 'Death Cross', size: 1.1 },
+  near: { position: 'belowBar', color: '#94a3b8', shape: 'circle', text: 'T1?', size: 0.5 },
 };
 
 export type SignalState = 'max' | 'strong' | 'buy' | 'starter' | 'danger';
