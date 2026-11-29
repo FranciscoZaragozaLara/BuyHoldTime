@@ -2,7 +2,7 @@
 // (estilos en línea y tablas, para que se vea bien en Gmail/Outlook/Apple Mail, con versión de texto) y Telegram (HTML
 // de Telegram: b, i, code, pre, a). Funciones puras; los datos los junta signal-alerts.service.ts.
 
-export type Tone = 'buy' | 'sell' | 'net' | 'near0' | 'near1';
+export type Tone = 'buy' | 'sell' | 'net' | 'near0' | 'near1' | 'regime' | 'band';
 export type InstrumentRow = { name: string; price: number | null; dd: number | null; athDate: string | null; ath: number | null; /** Índice (sin $). */ index?: boolean };
 /** Días mínimos para que un promedio de la matriz no se marque como muestra pequeña (el sitio atenúa las celdas con
  *  menos de 60 días). */
@@ -13,7 +13,7 @@ export type MatrixRow = { name: string; since: string | null; all: MatrixStat | 
 
 export interface AlertCard {
   tone: Tone;
-  /** «COMPRA T2», «VENTA V5», «RED DE SEGURIDAD», «AVISO · CERCA DE T1»… */
+  /** «COMPRA T2», «VENTA V5», «RED DE SEGURIDAD», «AVISO · CERCA DE T1», «CAMBIO DE RÉGIMEN»… */
   badge: string;
   title: string;
   route: string;
@@ -44,6 +44,8 @@ const TONE: Record<Tone, { color: string; soft: string; emoji: string }> = {
   net: { color: '#2563eb', soft: '#dbeafe', emoji: '🔵' },
   near0: { color: '#9333ea', soft: '#f3e8ff', emoji: '🟣' },
   near1: { color: '#d97706', soft: '#fef3c7', emoji: '🟡' },
+  regime: { color: '#0e7490', soft: '#cffafe', emoji: '🧭' },
+  band: { color: '#4f46e5', soft: '#e0e7ff', emoji: '🌡️' },
 };
 const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 export const DISCLAIMER = 'Lectura de un modelo estadístico con fines educativos: no considera tu situación personal, puede equivocarse y no es una recomendación de inversión. Rendimientos pasados no garantizan resultados futuros.';

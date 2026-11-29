@@ -7,6 +7,10 @@ import { fmtDate, money, pct, type AlertCard, type InstrumentRow, type MatrixRow
 
 const BHT_BANDS: Array<[number, string]> = [[40, 'Miedo extremo (alta oportunidad)'], [50, 'Miedo (oportunidad)'], [62, 'Neutral'], [70, 'Codicia (riesgo)'], [101, 'Codicia extrema (alto riesgo)']];
 export const bhtBandLabel = (v: number | null) => (v == null ? '—' : BHT_BANDS.find(([hi]) => v < hi)![1]);
+/** Índice de la banda del sitio (0 = miedo extremo … 4 = codicia extrema). */
+export const bhtBandIndex = (v: number | null) => (v == null ? null : BHT_BANDS.findIndex(([hi]) => v < hi));
+export const BHT_BAND_NAMES = BHT_BANDS.map(([, label]) => label);
+export const BHT_BAND_RANGES = ['menos de 40', '40–49', '50–61', '62–69', '70 o más'];
 /** Régimen del S&P 500: nombre, regla y lectura general (la tarjeta la reemplaza por la de su acción, trendNote). */
 const TREND: Record<string, [string, string, string]> = {
   UPTREND: ['Tendencia alcista', 'arriba de su SMA 50 y de su SMA 200', 'Tendencia sana: históricamente, el menor riesgo de caídas fuertes en los siguientes 12 meses.'],
@@ -14,6 +18,9 @@ const TREND: Record<string, [string, string, string]> = {
   REBOUND: ['Rebote', 'arriba de su SMA 50 y abajo de su SMA 200', 'Recuperación aún sin confirmar: el riesgo de caídas sigue alto hasta recuperar la SMA 200.'],
   DOWNTREND: ['Tendencia bajista', 'abajo de su SMA 50 y de su SMA 200', 'Tendencia bajista: históricamente, el mayor riesgo de caídas fuertes; por eso las compras se hacen por tramos.'],
 };
+/** Nombre del régimen («Tendencia bajista») y su regla contra la SMA 50 / SMA 200. */
+export const trendName = (r: string) => TREND[r]?.[0] ?? r;
+export const trendRuleOf = (r: string) => TREND[r]?.[1] ?? null;
 const ABOVE_200 = ['UPTREND', 'PULLBACK'];
 const MATRIX_RANGE = (k: number) => `${MATRIX_BAND_LO[k]}–${k + 1 < MATRIX_BAND_LO.length ? MATRIX_BAND_LO[k + 1] - 1 : 100}`;
 

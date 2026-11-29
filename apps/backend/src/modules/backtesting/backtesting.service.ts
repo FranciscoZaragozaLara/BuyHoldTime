@@ -813,6 +813,13 @@ export class BacktestingService {
     return series;
   }
 
+  /** BHT y régimen tendencial del S&P 500 de cada día (para los avisos de cambio de régimen y de banda). */
+  async getBhtTrendSeries(): Promise<{ dates: string[]; bht: Array<number | null>; trend: Array<string | null> }> {
+    await this.ensureStrategyFresh();
+    const s = await this.strategySeries();
+    return { dates: s.dates, bht: s.bht, trend: s.trend ?? s.dates.map(() => null) };
+  }
+
   async getBhtStrategy(date: string, instrument: string, window?: string) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? '')) return { error: 'date required (YYYY-MM-DD)' };
     const inst = (['spx', 'qqq', 'tqqq'].includes(instrument) ? instrument : 'spx') as StrategyInstrument;

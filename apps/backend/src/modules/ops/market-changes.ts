@@ -1,0 +1,99 @@
+// Avisos de cambio de contexto (funciones puras; signal-alerts.service.ts los revisa a diario): el régimen tendencial
+// del S&P 500 (tendencia alcista, corrección, rebote, tendencia bajista) y la banda del BHT del sitio. No compran ni
+// venden: cambian el contexto con que se leen las escaleras. Para no avisar cada vez que el precio o el BHT rozan un
+// borde, el nuevo estado debe sostenerse CONFIRM_DAYS cierres seguidos (como los 3 cierres de V5 contra la SMA 200).
+import { fmtDate, type AlertCard } from './alert-card';
+import { BHT_BAND_NAMES, BHT_BAND_RANGES, trendName, trendRuleOf, type CardBase } from './card-context';
+
+export const CONFIRM_DAYS = 3;
+/** since: primer cierre en el nuevo estado; date: cierre en que se confirmó. */
+export type StateChange<T> = { date: string; since: string; from: T; to: T };
+
+/**
+ * Cambio confirmado exactamente el día `date` (nada si ese día no está en la serie). Recorre desde el inicio para
+ * que el estado de partida no dependa de la fecha consultada; los días sin dato no cuentan ni rompen la racha.
+ */
+export function confirmedChangeOn<T>(dates: string[], states: Array<T | null>, date: string, n = CONFIRM_DAYS): StateChange<T> | null {
+  let cur: T | null = null, cand: T | null = null, cnt = 0, since = '';
+  for (let i = 0; i < dates.length && dates[i] <= date; i++) {
+    const v = states[i];
+    if (v == null) continue;
+    if (cur == null) { cur = v; continue; }
+    if (v === cur) { cand = null; cnt = 0; continue; }
+    if (v === cand) cnt++;
+    else { cand = v; cnt = 1; since = dates[i]; }
+    if (cnt >= n) {
+      const ch = { date: dates[i], since, from: cur, to: v };
+      cur = v; cand = null; cnt = 0;
+      if (dates[i] === date) return ch;
+    }
+  }
+  return null;
+}
+
+const MARKET = 'Mercado · S&P 500 y BHT';
+const BAND_LO = [0, 40, 50, 62, 70];
+
+/** Qué significa el nuevo régimen para las escaleras (sin contradecir sus reglas). */
+function regimeMeaning(from: string, to: string, one: string): string {
+  if (to === 'DOWNTREND') {
+    return from === 'REBOUND'
+      ? `El rebote falló: volvió a perder la SMA 50 sin haber recuperado la SMA 200. Históricamente es el régimen con mayor riesgo de caídas fuertes; la escalera de compra entra por tramos si se cumplen sus condiciones.`
+      : `Ya perdió también la SMA 200. Históricamente es el régimen con mayor riesgo de caídas fuertes; la escalera de compra entra por tramos si se cumplen sus condiciones y, si ${one} pierde su propia SMA 200 después de una venta del ciclo, puede activarse V5.`;
+  }
+  if (to === 'PULLBACK') {
+    return from === 'UPTREND'
+      ? 'Perdió la SMA 50 pero sigue arriba de la SMA 200: retroceso dentro de una tendencia alcista, que suele recuperarse. Si además pierde la SMA 200, pasa a tendencia bajista.'
+      : 'Recuperó la SMA 200 aunque sigue debajo de la SMA 50: la tendencia de fondo vuelve a ser alcista, sin confirmarse todavía en el corto plazo.';
+  }
+  if (to === 'REBOUND') {
+    return from === 'DOWNTREND'
+      ? 'Recuperó la SMA 50 pero sigue debajo de la SMA 200: rebote sin confirmar. El riesgo de caídas sigue alto hasta que recupere la SMA 200.'
+      : 'Está arriba de su SMA 50 pero debajo de la SMA 200: rebote sin confirmar. El riesgo de caídas sigue alto hasta que recupere la SMA 200.';
+  }
+  return 'Arriba de sus dos medias: tendencia sana y, históricamente, el menor riesgo de caídas fuertes en los siguientes 12 meses. La escalera de compra solo actúa en caídas; con BHT ≥ 70, la de venta vigila la primera debilidad.';
+}
+
+/** Qué significa la nueva banda del BHT para las escaleras (umbrales de SELL_CFG y NET_CFG). */
+function bandMeaning(from: number, to: number): string {
+  const up = to > from;
+  if (to === 4) return 'Con BHT ≥ 70 la escalera de venta queda activa: V1 vende con la primera debilidad (≥ 3% debajo del máximo de 20 días), V4 si el precio cierra debajo de su SMA 50, y V2 y V3 con BHT 75 y 80. Empieza por los apalancados.';
+  if (to === 3) {
+    return up
+      ? 'Mercado caro, pero la escalera de venta todavía no vende por valuación (empieza en BHT 70): es momento de prepararse y no sumar apalancados.'
+      : 'Salió de la zona de venta por valuación: V1–V4 no se activan mientras el BHT siga debajo de 70 (V4 sí en crisis de crédito). V5 (tendencia rota) sigue posible si ya hubo ventas en el ciclo.';
+  }
+  if (to === 2) {
+    return up
+      ? 'Salió de la zona de miedo: la valuación ya no favorece compras por sí sola. La escalera de compra depende de la caída y del pánico, y la red de seguridad por valuación (Bv, Ds) deja de recomprar.'
+      : 'Valuación neutral, sin señal de venta por valuación. V5 (tendencia rota) sigue posible con BHT ≥ 60 (≥ 55 con Death Cross) si ya hubo ventas en el ciclo.';
+  }
+  if (to === 1) return 'Zona de miedo: históricamente favorable para comprar por tramos. Si hay efectivo de una venta, la red de seguridad puede recomprar (Bv con rebote arriba de la SMA 50 ascendente; Ds con BHT < 45 y el crédito aliviándose).';
+  return 'Miedo extremo: históricamente la mejor zona de compra. Con BHT < 40 la red de seguridad recompra más (Bv el 100% del efectivo de la venta; Ds el 75%, y el 100% debajo de 35); la escalera T0–T4 depende de la caída y del pánico.';
+}
+
+const common = (b: CardBase) => ({ route: MARKET, date: b.date, instruments: b.instruments, matrix: b.matrix, link: b.link, live: b.live,
+  episode: b.drawdown ?? b.sellCycle ?? b.netState });
+
+export function regimeChangeCard(ch: StateChange<string>, b: CardBase): AlertCard {
+  const from = trendName(ch.from), to = trendName(ch.to);
+  return {
+    ...common(b), tone: 'regime', badge: 'CAMBIO DE RÉGIMEN', title: `${from} → ${to}`,
+    // La lectura va en el texto principal; la general del régimen la repetiría.
+    bht: { ...b.bht, trendRead: null },
+    lead: `El S&P 500 lleva ${CONFIRM_DAYS} cierres seguidos ${trendRuleOf(ch.to) ?? ''}: pasó de ${from.toLowerCase()} a ${to.toLowerCase()}. ${regimeMeaning(ch.from, ch.to, b.ctx.one)} No es una orden de compra ni de venta: cambia el contexto con que se leen las escaleras.`,
+    facts: [{ label: 'Antes', value: from }, { label: 'Ahora', value: to }, { label: 'Primer cierre', value: fmtDate(ch.since) }],
+    rule: `Régimen del S&P 500 por su cierre contra la SMA 50 y la SMA 200: tendencia alcista arriba de las dos; corrección abajo de la 50 y arriba de la 200; rebote arriba de la 50 y abajo de la 200; tendencia bajista abajo de las dos. Se avisa cuando el nuevo régimen se sostiene ${CONFIRM_DAYS} cierres seguidos.`,
+  };
+}
+
+export function bandChangeCard(ch: StateChange<number>, b: CardBase): AlertCard {
+  const from = BHT_BAND_NAMES[ch.from], to = BHT_BAND_NAMES[ch.to];
+  const v = b.bht.value;
+  return {
+    ...common(b), tone: 'band', badge: 'CAMBIO DE BANDA BHT', title: `${from.split(' (')[0]} → ${to.split(' (')[0]}`, bht: b.bht,
+    lead: `El BHT lleva ${CONFIRM_DAYS} cierres ${ch.to > ch.from ? `en ${BAND_LO[ch.to]} o más` : `debajo de ${BAND_LO[ch.to + 1]}`}${v != null ? ` (hoy ${v.toFixed(1)})` : ''}: pasó de ${from.toLowerCase()} a ${to.toLowerCase()}. ${bandMeaning(ch.from, ch.to)} No es una orden de compra ni de venta.`,
+    facts: [{ label: 'Antes', value: `${from.split(' (')[0]} · ${BHT_BAND_RANGES[ch.from]}` }, { label: 'Ahora', value: `${to.split(' (')[0]} · ${BHT_BAND_RANGES[ch.to]}` }, { label: 'Primer cierre', value: fmtDate(ch.since) }],
+    rule: `Bandas del BHT del sitio: menos de 40 miedo extremo, 40–49 miedo, 50–61 neutral, 62–69 codicia y 70 o más codicia extrema. Se avisa cuando el BHT se sostiene ${CONFIRM_DAYS} cierres seguidos en la nueva banda.`,
+  };
+}
