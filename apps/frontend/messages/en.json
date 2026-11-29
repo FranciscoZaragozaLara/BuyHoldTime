@@ -428,23 +428,23 @@
       "bht": {
         "b0": {
           "label": "Extreme Fear (High Opportunity)",
-          "advice": "Extreme fear tends to be the best opportunity: consider entering more strongly into QQQ, TQQQ or SOXX after confirming bottoms and oversold conditions with CAPE and RSI. Margin only makes sense if you tolerate high volatility."
+          "advice": "Extreme fear tends to be the best opportunity: it is where the buy ladder deploys the most (T0–T4), with more leverage (TQQQ) in the later tranches. Buy in tranches, not all at once: the bottom is only confirmed afterwards. Margin only makes sense if you tolerate high volatility."
         },
         "b1": {
           "label": "Fear (Opportunity)",
-          "advice": "Favorable zone: you may consider moderate margin and leveraged ETFs, avoiding extreme margin. It is worth waiting for a reversal to an uptrend before buying QQQ, TQQQ or undervalued quality companies."
+          "advice": "Favorable zone: the buy ladder usually fires here. In an uptrend you can add exposure; in a downtrend it is better to buy in tranches and leave leveraged ETFs (TQQQ) for when the drop slows or the bottom is confirmed. Avoid extreme margin."
         },
         "b2": {
           "label": "Neutral",
-          "advice": "No clear signal: we suggest not increasing leveraged ETFs or margin (TQQQ, SOXL). Holding positions and building cash and defensives is usually the base strategy."
+          "advice": "No clear signal: we suggest not increasing leveraged ETFs or margin (TQQQ, SOXL), except for the tranches of an active buy ladder. Holding positions and building cash and defensives is usually the base strategy."
         },
         "b3": {
           "label": "Greed (Risk)",
-          "advice": "Rising risk: consider trimming QQQ/TQQQ/SOXX and lowering margin, keeping at least 10% in cash or SGOV to take advantage of opportunities."
+          "advice": "Rising risk: the sell ladder does not sell on valuation yet (it starts at BHT 70). Time to prepare: lower margin, add no leverage and keep at least 10% in cash or SGOV to take advantage of opportunities."
         },
         "b4": {
           "label": "Extreme Greed (High Risk)",
-          "advice": "High risk: we suggest removing margin and keeping leveraged ETFs below 20%; moving 20–40% to defensives (SGOV/IB01 or SCHD depending on your profile), building cash for drawdowns and gradually trimming expensive stocks and ETFs as the CAPE Ratio rises."
+          "advice": "High risk: the sell ladder trims in tranches at the first sign of weakness (V1–V3 at BHT 70/75/80), leveraged ETFs first. We suggest removing margin, keeping leveraged ETFs below 20%, moving 20–40% to defensives (SGOV/IB01 or SCHD depending on your profile) and building cash for drawdowns."
         }
       },
       "ratioDesc": "Valuation relative to its 3-year mean.",

@@ -1,6 +1,8 @@
 // Consejo combinado BHT × tendencia (vista Estrategia). Se apoya en el estudio 1993–2026: la tendencia casi no cambia
 // el rendimiento esperado dentro de cada banda del BHT, pero sí el camino (caídas). La banda Neutral con el S&P 500
-// abajo de su SMA 200 fue la combinación más peligrosa. Lectura estadística del modelo, no una recomendación.
+// abajo de su SMA 200 fue la combinación más peligrosa. Alineado con las escaleras de Tranches: con la tendencia en contra
+// se compra por tramos (T1 en 1×, el apalancamiento en T2–T4) y la venta por valuación empieza en BHT 70 (V1–V3; V5 si
+// se rompe la tendencia). Lectura estadística del modelo, no una recomendación.
 import type { TrendRegime } from './trendRegime';
 
 export type AdviceTone = 'good' | 'ok' | 'warn' | 'bad';
@@ -17,24 +19,24 @@ export function trendAdvice(band: number, regime: TrendRegime | null, locale: st
       return up
         ? pick('good', ['Miedo con tendencia a favor', 'Históricamente el mejor escenario: rendimiento alto a 12 meses y caídas pequeñas en el camino.'],
             ['Fear with the trend in favor', 'Historically the best setup: strong 12-month returns with small drawdowns along the way.'])
-        : pick('ok', ['Miedo con tendencia bajista', 'El rendimiento a 12 meses suele ser igual de alto, pero el camino trae caídas fuertes. Escalonar las compras hasta que el S&P 500 recupere su SMA 200 reduce el dolor sin perder mucho rendimiento.'],
-            ['Fear in a downtrend', '12-month returns are usually just as high, but the path brings deep drawdowns. Staggering buys until the S&P 500 regains its 200-day SMA cuts the pain without giving up much return.']);
+        : pick('ok', ['Miedo con tendencia bajista', 'El rendimiento a 12 meses suele ser igual de alto, pero el camino trae caídas fuertes. Escalonar las compras, como la escalera T0–T4, reduce el dolor sin perder mucho rendimiento: el apalancamiento entra cuando la caída se desacelera o se confirma el suelo.'],
+            ['Fear in a downtrend', '12-month returns are usually just as high, but the path brings deep drawdowns. Staggering buys, like the T0–T4 ladder, cuts the pain without giving up much return: leverage comes in once the drop slows or the bottom is confirmed.']);
     case 1:
       return up
         ? pick('good', ['Zona favorable con tendencia sana', 'Rendimiento razonable con caídas acotadas.'], ['Favorable zone, healthy trend', 'Reasonable returns with contained drawdowns.'])
-        : pick('warn', ['Zona favorable con tendencia bajista', 'Menor rendimiento y caídas más frecuentes: conviene esperar confirmación de la tendencia antes de aumentar exposición.'],
-            ['Favorable zone in a downtrend', 'Lower returns and more frequent drawdowns: wait for trend confirmation before adding exposure.']);
+        : pick('warn', ['Zona favorable con tendencia bajista', 'Menor rendimiento y caídas más frecuentes: entrar por tramos. La escalera de compra empieza pequeño y en 1× (T1) y deja el apalancamiento para cuando la caída se desacelera (T2) o se confirma el suelo (T3).'],
+            ['Favorable zone in a downtrend', 'Lower returns and more frequent drawdowns: buy in tranches. The buy ladder starts small and at 1× (T1) and leaves leverage for when the drop slows (T2) or the bottom is confirmed (T3).']);
     case 2:
       return up
         ? pick('good', ['Neutral con tendencia sana', 'Históricamente buen rendimiento a 12 meses y caídas acotadas: mantener posiciones.'], ['Neutral with a healthy trend', 'Historically good 12-month returns with contained drawdowns: hold positions.'])
-        : pick('bad', ['Alerta: Neutral con tendencia bajista', 'Históricamente la combinación más peligrosa (2000–02, 2008): rendimiento negativo a 12 meses y caídas promedio cercanas a −20%. Tratarla como zona de riesgo.'],
-            ['Alert: Neutral in a downtrend', 'Historically the most dangerous combination (2000–02, 2008): negative 12-month returns and average drawdowns near −20%. Treat it as a risk zone.']);
+        : pick('bad', ['Alerta: Neutral con tendencia bajista', 'Históricamente una de las combinaciones más peligrosas (2000–02, 2008): con BHT 56–61 el rendimiento a 12 meses fue negativo y la caída promedio cercana a −25%. No sumar apalancamiento fuera de los tramos de la escalera de compra; con BHT ≥ 60 y la tendencia rota, la escalera de venta puede activar V5.'],
+            ['Alert: Neutral in a downtrend', 'Historically one of the most dangerous combinations (2000–02, 2008): with BHT 56–61, 12-month returns were negative and the average drawdown near −25%. Add no leverage outside the buy-ladder tranches; with BHT ≥ 60 and a broken trend, the sell ladder can fire V5.']);
     case 3:
       return up
-        ? pick('ok', ['Codicia con tendencia a favor', 'El mercado suele seguir subiendo a pesar de estar caro: reducir apalancamiento de forma gradual.'], ['Greed with the trend in favor', 'The market usually keeps rising despite being expensive: trim leverage gradually.'])
-        : pick('bad', ['Codicia con tendencia rota', 'Caro y perdiendo la tendencia: riesgo alto de caídas; conviene reducir exposición.'], ['Greed with a broken trend', 'Expensive and losing the trend: high drawdown risk; reducing exposure is prudent.']);
+        ? pick('ok', ['Codicia con tendencia a favor', 'El mercado suele seguir subiendo a pesar de estar caro: la escalera de venta todavía no vende por valuación (empieza en BHT 70); conviene no sumar apalancamiento.'], ['Greed with the trend in favor', 'The market usually keeps rising despite being expensive: the sell ladder does not sell on valuation yet (it starts at BHT 70); avoid adding leverage.'])
+        : pick('bad', ['Codicia con tendencia rota', 'Caro y perdiendo la tendencia: riesgo alto de caídas. Si ya hubo ventas en este ciclo de codicia, la ruptura de la SMA 200 activa V5 (tendencia rota).'], ['Greed with a broken trend', 'Expensive and losing the trend: high drawdown risk. If this greed cycle already had sales, losing the 200-day SMA fires V5 (broken trend).']);
     default:
-      return pick('bad', ['Riesgo alto sin importar la tendencia', 'Con el BHT en codicia extrema, el rendimiento esperado a 12 meses es cercano a cero y las caídas son frecuentes.'],
-        ['High risk regardless of trend', 'With the BHT in extreme greed, expected 12-month returns are near zero and drawdowns are frequent.']);
+      return pick('bad', ['Riesgo alto sin importar la tendencia', 'Con el BHT en codicia extrema, el rendimiento esperado a 12 meses es cercano a cero o negativo y las caídas son frecuentes. La escalera de venta reduce por tramos al primer signo de debilidad (V1–V3), empezando por el apalancado.'],
+        ['High risk regardless of trend', 'With the BHT in extreme greed, expected 12-month returns are near zero or negative and drawdowns are frequent. The sell ladder trims in tranches at the first sign of weakness (V1–V3), leveraged first.']);
   }
 }

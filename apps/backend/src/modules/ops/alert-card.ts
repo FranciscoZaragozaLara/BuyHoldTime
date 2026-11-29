@@ -4,9 +4,12 @@
 
 export type Tone = 'buy' | 'sell' | 'net' | 'near0' | 'near1';
 export type InstrumentRow = { name: string; price: number | null; dd: number | null; athDate: string | null; ath: number | null; /** Índice (sin $). */ index?: boolean };
-/** Días mínimos para que un promedio de la matriz no se marque como muestra pequeña. */
-export const SMALL_SAMPLE = 250;
-export type MatrixRow = { name: string; avg12m: number | null; pos12m: number | null; avgMdd: number | null; n: number };
+/** Días mínimos para que un promedio de la matriz no se marque como muestra pequeña (el sitio atenúa las celdas con
+ *  menos de 60 días). */
+export const SMALL_SAMPLE = 60;
+export type MatrixStat = { avg12m: number | null; pos12m: number | null; avgMdd: number | null; n: number };
+/** Celda de la matriz para un instrumento: toda su historia (desde `since`) y los últimos 5 años. */
+export type MatrixRow = { name: string; since: string | null; all: MatrixStat | null; y5: MatrixStat | null };
 
 export interface AlertCard {
   tone: Tone;
@@ -20,8 +23,12 @@ export interface AlertCard {
   /** Datos de la acción (tramo, mezcla, % vendido…). */
   facts: Array<{ label: string; value: string }>;
   instruments: InstrumentRow[];
-  bht: { value: number | null; band: string; trend: string | null; trendRead: string | null; asOf?: string | null };
-  matrix: { header: string; rows: MatrixRow[] } | null;
+  /** trend: régimen del S&P 500 («Corrección»); trendRule: su regla (SMA 50 / SMA 200); routeSma: posición del
+   *  instrumento de la ruta contra sus medias; trendRead: lectura de la tendencia para esta acción. */
+  bht: { value: number | null; band: string; trend: string | null; trendRule?: string | null; routeSma?: string | null; trendRead: string | null; asOf?: string | null };
+  /** y5Range: días que entran a «últimos 5 años» (p. ej. «nov 2021 – nov 2025»). */
+  /** note: advertencia cuando el instrumento de la ruta no comparte la tendencia del S&P 500 que usa la matriz. */
+  matrix: { header: string; rows: MatrixRow[]; y5Range?: string | null; note?: string | null } | null;
   /** Episodio de caída (compras) o ciclo de venta. */
   episode: { title: string; rows: Array<{ label: string; value: string }> } | null;
   rule: string;
@@ -81,21 +88,28 @@ export function renderEmailHtml(c: AlertCard, label: string): string {
       ${c.instruments.map((r) => `<tr>${td(esc(r.name), 'left', '#0f172a', true)}${td(priceOf(r, r.price), 'right')}${td(pct(r.dd), 'right', ddColor(r.dd), true)}${td(`${priceOf(r, r.ath)}<br><span style="font-size:11px;color:#94a3b8;">${fmtDate(r.athDate)}</span>`, 'right', '#475569')}</tr>`).join('')}
     </table>${c.live ? '<div style="font-size:11px;color:#94a3b8;margin-top:6px;">Cotizaciones en vivo antes del cierre (parciales).</div>' : ''}`);
 
-  const bht = section('BHT Index', `
+  const pill = (s: string, bold = false) => `<span style="display:inline-block;background:#f1f5f9;border-radius:999px;padding:4px 10px;font-size:13px;${bold ? 'font-weight:700;color:#0f172a;' : 'color:#334155;'}margin:0 4px 4px 0;">${s}</span>`;
+  const bht = section('BHT Index y tendencia', `
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>
-      <td width="110" valign="middle"><div style="font-size:40px;font-weight:800;color:#0f172a;line-height:1;">${c.bht.value != null ? c.bht.value.toFixed(1) : '—'}</div><div style="font-size:11px;color:#94a3b8;">de 100${c.bht.asOf ? ` · al ${fmtDate(c.bht.asOf)}` : ''}</div></td>
-      <td valign="middle"><div style="display:inline-block;background:#f1f5f9;border-radius:999px;padding:4px 10px;font-size:13px;font-weight:700;color:#0f172a;">${esc(c.bht.band)}</div>
-        ${c.bht.trend ? `<div style="display:inline-block;background:#f1f5f9;border-radius:999px;padding:4px 10px;font-size:13px;color:#334155;margin-left:4px;">${esc(c.bht.trend)}</div>` : ''}
-        ${c.bht.trendRead ? `<div style="font-size:13px;color:#475569;margin-top:6px;line-height:1.45;">${esc(c.bht.trendRead)}</div>` : ''}</td>
+      <td width="110" valign="top"><div style="font-size:40px;font-weight:800;color:#0f172a;line-height:1;">${c.bht.value != null ? c.bht.value.toFixed(1) : '—'}</div><div style="font-size:11px;color:#94a3b8;">de 100${c.bht.asOf ? ` · al ${fmtDate(c.bht.asOf)}` : ''}</div></td>
+      <td valign="top">${pill(esc(c.bht.band), true)}${c.bht.trend ? pill(`S&amp;P 500: <b>${esc(c.bht.trend)}</b>`) : ''}
+        ${c.bht.trendRule ? `<div style="font-size:12px;color:#64748b;margin-top:2px;">S&amp;P 500 ${esc(c.bht.trendRule)}</div>` : ''}
+        ${c.bht.routeSma ? `<div style="font-size:12px;color:#64748b;margin-top:2px;">${esc(c.bht.routeSma)}</div>` : ''}
+        ${c.bht.trendRead ? `<div style="font-size:13px;color:#334155;margin-top:8px;line-height:1.45;">${esc(c.bht.trendRead)}</div>` : ''}</td>
     </tr></table>`);
 
+  const statCells = (x: MatrixStat | null) => !x || !x.n
+    ? `<td colspan="4" style="text-align:right;font-size:13px;color:#94a3b8;padding:8px;border-bottom:1px solid #f1f5f9;">sin días con esta combinación</td>`
+    : `${td(pct(x.avg12m), 'right', retColor(x.avg12m), true)}${td(x.pos12m != null ? `${x.pos12m.toFixed(0)}%` : '—', 'right')}${td(pct(x.avgMdd), 'right', ddColor(x.avgMdd))}${td(`${x.n.toLocaleString('en-US')}${x.n < SMALL_SAMPLE ? '<br><span style="font-size:10px;color:#b45309;">muestra pequeña</span>' : ''}`, 'right', '#64748b')}`;
   const matrix = c.matrix && c.matrix.rows.length ? section('Qué suele pasar en los siguientes 12 meses', `
     <div style="font-size:13px;color:#475569;margin-bottom:6px;">${esc(c.matrix.header)}</div>
+    ${c.matrix.note ? `<div style="font-size:12px;color:#92400e;background:#fffbeb;border-radius:6px;padding:6px 10px;margin-bottom:6px;line-height:1.45;">${esc(c.matrix.note)}</div>` : ''}
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
-      <tr>${th('Instrumento')}${th('Rendimiento promedio', 'right')}${th('Veces positivo', 'right')}${th('Caída máx. promedio', 'right')}</tr>
-      ${c.matrix.rows.map((r) => `<tr>${td(`${esc(r.name)}${r.n < SMALL_SAMPLE ? '<br><span style="font-size:11px;color:#b45309;font-weight:400;">muestra pequeña</span>' : ''}`, 'left', '#0f172a', true)}${td(pct(r.avg12m), 'right', retColor(r.avg12m), true)}${td(r.pos12m != null ? `${r.pos12m.toFixed(0)}%` : '—', 'right')}${td(pct(r.avgMdd), 'right', ddColor(r.avgMdd))}</tr>`).join('')}
+      <tr>${th('')}${th('Periodo')}${th('Rend. promedio', 'right')}${th('Positivo', 'right')}${th('Caída máx.', 'right')}${th('Días', 'right')}</tr>
+      ${c.matrix.rows.map((r) => `<tr><td rowspan="2" valign="top" style="font-size:14px;font-weight:700;color:#0f172a;padding:8px;border-bottom:1px solid #e2e8f0;">${esc(r.name)}</td>${td(`Desde ${r.since ?? '—'}`, 'left', '#475569')}${statCells(r.all)}</tr>
+      <tr>${td('Últimos 5 años', 'left', '#475569')}${statCells(r.y5)}</tr>`).join('')}
     </table>
-    <div style="font-size:11px;color:#94a3b8;margin-top:6px;">Promedio de los días históricos con la misma banda del BHT y la misma tendencia del S&amp;P 500 (${c.matrix.rows.map((r) => `${r.name}: ${r.n.toLocaleString('en-US')} días`).join(' · ')}).</div>`) : '';
+    <div style="font-size:11px;color:#94a3b8;margin-top:6px;line-height:1.5;">Rendimiento promedio del instrumento 12 meses después de cada día con la misma banda del BHT y la misma tendencia del S&amp;P 500; «Positivo»: % de esos días que terminaron arriba; «Caída máx.»: peor caída promedio dentro de esos 12 meses.${c.matrix.y5Range ? ` Últimos 5 años: días de ${esc(c.matrix.y5Range)} (los últimos 12 meses aún no tienen resultado).` : ''}</div>`) : '';
 
   const episode = c.episode ? section(c.episode.title, `
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
@@ -136,12 +150,18 @@ export function renderEmailHtml(c: AlertCard, label: string): string {
 </body></html>`;
 }
 
+const statText = (x: MatrixStat | null) => (!x || !x.n ? 'sin días con esta combinación'
+  : `${pct(x.avg12m)} promedio · ${x.pos12m != null ? x.pos12m.toFixed(0) : '—'}% de las veces positivo · caída máx. ${pct(x.avgMdd)} (${x.n} días${x.n < SMALL_SAMPLE ? ', muestra pequeña' : ''})`);
+
 export function renderText(c: AlertCard, label: string): string {
   const L: string[] = [`${label} · ${c.badge} · ${c.title}`, `${c.route} · ${fmtDate(c.date)}`, '', c.lead];
   if (c.facts.length) L.push('', ...c.facts.map((f) => `${f.label}: ${f.value}`));
   L.push('', 'MERCADO EN ESE MOMENTO', ...c.instruments.map((r) => `${r.name}: ${priceOf(r, r.price)} · ${pct(r.dd)} desde su máximo (${priceOf(r, r.ath)}, ${fmtDate(r.athDate)})`));
-  L.push('', `BHT INDEX: ${c.bht.value != null ? c.bht.value.toFixed(1) : '—'} · ${c.bht.band}${c.bht.trend ? ` · ${c.bht.trend}` : ''}`);
-  if (c.matrix?.rows.length) L.push('', `QUÉ SUELE PASAR EN 12 MESES (${c.matrix.header})`, ...c.matrix.rows.map((r) => `${r.name}: ${pct(r.avg12m)} promedio · ${r.pos12m != null ? r.pos12m.toFixed(0) : '—'}% de las veces positivo · caída máx. ${pct(r.avgMdd)} (${r.n} días${r.n < SMALL_SAMPLE ? ', muestra pequeña' : ''})`));
+  L.push('', `BHT INDEX: ${c.bht.value != null ? c.bht.value.toFixed(1) : '—'} · ${c.bht.band}${c.bht.trend ? ` · S&P 500: ${c.bht.trend}${c.bht.trendRule ? ` (${c.bht.trendRule})` : ''}` : ''}`);
+  if (c.bht.routeSma) L.push(c.bht.routeSma);
+  if (c.bht.trendRead) L.push(c.bht.trendRead);
+  if (c.matrix?.rows.length) L.push('', `QUÉ SUELE PASAR EN 12 MESES (${c.matrix.header})`, ...(c.matrix.note ? [c.matrix.note] : []), ...c.matrix.rows.flatMap((r) => [
+    `${r.name} desde ${r.since ?? '—'}: ${statText(r.all)}`, `${r.name} últimos 5 años: ${statText(r.y5)}`]));
   if (c.episode) L.push('', c.episode.title.toUpperCase(), ...c.episode.rows.map((r) => `${r.label}: ${r.value}`));
   L.push('', `Por qué se activó: ${c.rule}`);
   if (c.missing?.length) L.push(`Falta: ${c.missing.join(' · ')}`);
@@ -165,11 +185,18 @@ export function renderTelegram(c: AlertCard, label: string): string {
   ];
   if (c.facts.length) L.push('', c.facts.map((f) => `<b>${esc(f.label)}:</b> ${esc(f.value)}`).join('\n'));
   L.push('', '📉 <b>Mercado</b> · precio y caída desde su máximo', `<pre>${esc(c.instruments.map((r) => `${pad(r.name, 8)}${padL(priceOf(r, r.price), 11)} ${padL(pct(r.dd), 7)}`).join('\n'))}</pre>`);
-  L.push(`🌡 <b>BHT ${c.bht.value != null ? c.bht.value.toFixed(1) : '—'}</b> · ${esc(c.bht.band)}${c.bht.trend ? ` · ${esc(c.bht.trend)}` : ''}`);
+  L.push(`🌡 <b>BHT ${c.bht.value != null ? c.bht.value.toFixed(1) : '—'}</b> · ${esc(c.bht.band)}`);
+  if (c.bht.trend) L.push(`📐 <b>S&amp;P 500: ${esc(c.bht.trend)}</b>${c.bht.trendRule ? ` (${esc(c.bht.trendRule)})` : ''}`);
+  if (c.bht.routeSma) L.push(esc(c.bht.routeSma));
+  if (c.bht.trendRead) L.push(`<i>${esc(c.bht.trendRead)}</i>`);
   if (c.matrix?.rows.length) {
-    L.push('', `📊 <b>Qué suele pasar en 12 meses</b>`, `<i>${esc(c.matrix.header)}</i>`,
-      `<pre>${esc(`${pad('', 8)}${padL('prom.', 8)}${padL('positivo', 9)}${padL('caída', 7)}\n${c.matrix.rows.map((r) => `${pad(r.name + (r.n < SMALL_SAMPLE ? '*' : ''), 8)}${padL(pct(r.avg12m), 8)}${padL(r.pos12m != null ? `${r.pos12m.toFixed(0)}%` : '—', 9)}${padL(pct(r.avgMdd, 0), 7)}`).join('\n')}`)}</pre>`
-        + (c.matrix.rows.some((r) => r.n < SMALL_SAMPLE) ? `\n<i>* muestra pequeña (menos de ${SMALL_SAMPLE} días)</i>` : ''));
+    const small = (x: MatrixStat | null) => !!x && x.n > 0 && x.n < SMALL_SAMPLE;
+    const line = (lbl: string, x: MatrixStat | null) => (!x || !x.n ? `${pad(lbl, 9)}${padL('sin días', 21)}`
+      : `${pad(lbl + (small(x) ? '*' : ''), 9)}${padL(pct(x.avg12m), 8)}${padL(x.pos12m != null ? `${x.pos12m.toFixed(0)}%` : '—', 6)}${padL(pct(x.avgMdd, 0), 7)}`);
+    const body = c.matrix.rows.map((r) => `${r.name}\n${line(` ${r.since ?? 'hist.'}→`, r.all)}\n${line(' 5 años', r.y5)}`).join('\n');
+    L.push('', `📊 <b>Qué suele pasar en 12 meses</b>`, `<i>${esc(c.matrix.header)}</i>${c.matrix.note ? `\n⚠️ <i>${esc(c.matrix.note)}</i>` : ''}`,
+      `<pre>${esc(`${pad('', 9)}${padL('prom.', 8)}${padL('pos.', 6)}${padL('caída', 7)}\n${body}`)}</pre>`
+        + (c.matrix.rows.some((r) => small(r.all) || small(r.y5)) ? `\n<i>* muestra pequeña (menos de ${SMALL_SAMPLE} días)</i>` : ''));
   }
   if (c.episode) L.push(`🧭 <b>${esc(c.episode.title)}</b>`, c.episode.rows.map((r) => `${esc(r.label)}: <b>${esc(r.value)}</b>`).join('\n'));
   L.push('', `<b>Por qué:</b> ${esc(c.rule)}`);

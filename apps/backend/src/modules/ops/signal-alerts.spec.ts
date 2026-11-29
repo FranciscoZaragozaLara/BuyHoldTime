@@ -2,7 +2,7 @@ import { isNewNearStreak, t0NearCard, t1NearCard } from './signal-alerts';
 import type { CardBase } from './card-context';
 
 const base = { route: 'Nasdaq-100 (QQQ / TQQQ)', date: '2026-11-24', instruments: [], bht: { value: 53.9, band: 'Neutral', trend: 'Tendencia bajista', trendRead: null }, matrix: null, link: null,
-  drawdown: { title: 'Episodio de caída', rows: [] }, sellCycle: null, netState: null } as CardBase;
+  drawdown: { title: 'Episodio de caída', rows: [] }, sellCycle: null, netState: null, ctx: { regime: 'DOWNTREND', one: 'QQQ', sma: null } } as CardBase;
 
 describe('avisos cercanos', () => {
   test('racha nueva tras más de 5 días naturales sin aviso', () => {
@@ -18,6 +18,7 @@ describe('avisos cercanos', () => {
     expect(c.missing).toEqual(['sin veto de crédito', 'voto de volatilidad']);
     expect(c.facts).toEqual([{ label: 'VIX/VIX3M', value: '1.035' }, { label: 'VIX vs máx. 20 días', value: '-26.6%' }, { label: 'Condiciones', value: 'faltan 2' }]);
     expect(c.lead).toContain('El modelo no compra');
+    expect(c.bht.trendRead).toBe('El S&P 500 está debajo de su SMA 200: si se decide una compra parcial, mejor por tramos.');
   });
 
   test('capitulación cercana: velocidad, pánico, en vivo y texto cauteloso', () => {

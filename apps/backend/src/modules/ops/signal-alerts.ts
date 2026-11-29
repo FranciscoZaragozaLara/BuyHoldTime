@@ -3,7 +3,7 @@
 // recomendación.
 import type { T1NearEvent } from '../backtesting/tranches';
 import { pct, type AlertCard } from './alert-card';
-import type { CardBase } from './card-context';
+import { trendNote, type CardBase } from './card-context';
 
 export const ROUTE_NAME = { qqq: 'Nasdaq-100 (QQQ / TQQQ)', voo: 'S&P 500 (VOO / UPRO)' } as const;
 
@@ -27,13 +27,14 @@ export function isNewNearStreak(lastNear: string | null, date: string, gapDays =
 
 export type VolView = { ratio: number | null; vix: number | null; vixMax20: number | null };
 const f2 = (v: number | null | undefined, d = 2) => (v == null || !Number.isFinite(v) ? '—' : v.toFixed(d));
-const common = (b: CardBase) => ({ route: b.route, date: b.date, instruments: b.instruments, bht: b.bht, matrix: b.matrix, link: b.link, live: b.live, episode: b.drawdown });
+const common = (b: CardBase, kind: 'near0' | 'near1') => ({ route: b.route, date: b.date, instruments: b.instruments, matrix: b.matrix, link: b.link, live: b.live, episode: b.drawdown,
+  bht: { ...b.bht, trendRead: trendNote(b, { kind }) ?? b.bht.trendRead } });
 
 export function t1NearCard(near: T1NearEvent, b: CardBase, v: VolView): AlertCard {
   const vixDrop = v.vix != null && v.vixMax20 ? (1 - v.vix / v.vixMax20) * 100 : null;
   return {
-    ...common(b), tone: 'near1', badge: 'AVISO · CERCA DE T1', title: 'Cerca de la ventana de compra T1',
-    lead: 'El pánico parece ir terminando y el BHT ya no está caro, pero T1 todavía no cumple todas sus condiciones. El modelo no compra; es una alerta para revisar el contexto.',
+    ...common(b, 'near1'), tone: 'near1', badge: 'AVISO · CERCA DE T1', title: 'Cerca de la ventana de compra T1',
+    lead: 'El pánico parece ir terminando y el BHT está debajo de 60, pero T1 todavía no cumple todas sus condiciones. El modelo no compra; es una alerta para revisar el contexto.',
     facts: [{ label: 'VIX/VIX3M', value: f2(v.ratio, 3) }, { label: 'VIX vs máx. 20 días', value: pct(vixDrop == null ? null : -vixDrop) }, { label: 'Condiciones', value: `faltan ${near.missing.length}` }],
     rule: 'Aviso cercano: BHT < 60, volatilidad cerca de normalizarse (VIX/VIX3M ≤ 1.05 o VIX ≥ 20% bajo su máximo de 20 días), crédito fuera de crisis y caída en el umbral de permiso en los últimos 5 días.',
     missing: near.missing.map((k) => MISSING[k] ?? k),
@@ -43,7 +44,7 @@ export function t1NearCard(near: T1NearEvent, b: CardBase, v: VolView): AlertCar
 
 export function t0NearCard(near: T1NearEvent, b: CardBase, v: VolView & { speed10: number | null }): AlertCard {
   return {
-    ...common(b), tone: 'near0', badge: 'AVISO · CAPITULACIÓN CERCANA', title: 'Capitulación cercana (T0)',
+    ...common(b, 'near0'), tone: 'near0', badge: 'AVISO · CAPITULACIÓN CERCANA', title: 'Capitulación cercana (T0)',
     lead: `Caída, velocidad y pánico están cerca de los umbrales de capitulación sin cruzarlos todos${b.live ? ' (datos en vivo antes del cierre)' : ''}. El modelo no compra; es la zona donde suelen formarse los mínimos, pero también donde el cuchillo puede seguir cayendo.`,
     facts: [{ label: 'Caída en 10 días', value: pct(v.speed10) }, { label: 'VIX/VIX3M', value: f2(v.ratio, 3) }, { label: 'VIX', value: f2(v.vix) }],
     rule: 'Aviso cercano: caída ≥ 90% del umbral de T0, caída de 10 días ≥ 50% de la exigida, VIX/VIX3M ≥ 1.10 y crédito < 6%.',

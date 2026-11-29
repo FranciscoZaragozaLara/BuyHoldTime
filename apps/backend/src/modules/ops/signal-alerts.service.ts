@@ -5,13 +5,13 @@ import type { TrancheRoute, TranchesResult } from '../backtesting/tranches';
 import { alertChannels } from './notifier';
 import { isNewNearStreak, t0NearCard, t1NearCard } from './signal-alerts';
 import { ladderEventCard, ladderEventsOn, type NetView, type SellView } from './ladder-events';
-import { cardBase, type CardBase, type NetSummary, type SellSummary, type StrategyView } from './card-context';
+import { cardBase, type CardBase, type NetSummary, type SellSummary, type SmaView, type StrategyView } from './card-context';
 import { renderEmailHtml, renderTelegram, renderText, subjectOf, type AlertCard } from './alert-card';
 
 type Kind = 't0' | 't1';
 const ROUTES: TrancheRoute[] = ['qqq', 'voo'];
 const nyToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
-type DayResult = { half?: TranchesResult | null; sell?: SellView & SellSummary; net?: NetView & NetSummary };
+type DayResult = { half?: TranchesResult | null; sell?: SellView & SellSummary & { today?: SmaView }; net?: NetView & NetSummary };
 
 /**
  * Avisos de las escaleras por Telegram y/o correo (mismos canales que las alertas de operación), con tarjeta completa
@@ -86,15 +86,16 @@ export class SignalAlertsService {
     const qHalf = route === 'qqq' ? half : other;
     // La matriz y el BHT salen del último cierre guardado (en vivo todavía no hay BHT del día).
     const stDate = live ? stored.half?.date ?? date : date;
-    const strat = async (inst: 'spx' | 'qqq' | 'tqqq'): Promise<StrategyView> => {
-      const s = (await this.bt.getBhtStrategy(stDate, inst)) as any;
+    const strat = async (inst: 'spx' | 'qqq' | 'tqqq', win?: '5y'): Promise<StrategyView> => {
+      const s = (await this.bt.getBhtStrategy(stDate, inst, win)) as any;
       return s && !s.error ? { bht: s.bht ?? null, trend: s.trend ?? null, date: s.date, matrix: s.matrix } : null;
     };
-    const [spx, qqq, tqqq] = await Promise.all([strat('spx'), strat('qqq'), strat('tqqq')]);
+    const [spx, qqq, tqqq, spx5, qqq5, tqqq5] = await Promise.all([strat('spx'), strat('qqq'), strat('tqqq'), strat('spx', '5y'), strat('qqq', '5y'), strat('tqqq', '5y')]);
     return cardBase({
       route, date, half,
       ath: { spx: half.ath.spx, qqq: qHalf?.ath.qqq, tqqq: qHalf?.ath.tqqq },
-      strategies: { spx, qqq, tqqq }, sell: stored.sell, net: stored.net, link: this.link, live,
+      strategies: { spx, qqq, tqqq }, strategies5y: { spx: spx5, qqq: qqq5, tqqq: tqqq5 },
+      sma: stored.sell?.today, sell: stored.sell, net: stored.net, link: this.link, live,
     });
   }
 

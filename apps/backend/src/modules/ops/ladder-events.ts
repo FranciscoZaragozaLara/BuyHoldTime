@@ -3,7 +3,7 @@
 import type { NetEvent } from '../backtesting/reentry';
 import type { TrancheId, TrancheRoute, TranchesResult } from '../backtesting/tranches';
 import { money, type AlertCard } from './alert-card';
-import type { CardBase } from './card-context';
+import { trendNote, type CardBase } from './card-context';
 
 export type SellView = { creditCycle?: boolean | null; tranches: Array<{ id: string; weight: number; from3x: number; status: string; date: string | null; price: number | null }> } | null | undefined;
 export type NetView = { events?: NetEvent[] } | null | undefined;
@@ -29,24 +29,26 @@ export function ladderEventsOn(date: string, half: TranchesResult | null | undef
 }
 
 const INSTR: Record<TrancheRoute, [string, string]> = { qqq: ['QQQ', 'TQQQ'], voo: ['VOO', 'UPRO'] };
+// Reglas en palabras, iguales a las del sitio (RULES de BhtTranchesView y TRANCHE_CFG/SELL_CFG/NET_CFG). La mezcla
+// 1×/3× no va aquí: sale del tramo real (puede cambiar con la corrección sectorial o el respaldo).
 const BUY: Record<TrancheId, [string, string]> = {
-  T0: ['Capitulación', 'Pánico extremo en un desplome rápido: caída profunda, caída fuerte en 10 días, VIX/VIX3M > 1.20 y crédito todavía sano (HY < 6%).'],
-  T1: ['Pánico terminando', 'Caída suficiente (permiso), sin veto de crédito y voto de volatilidad: la estructura VIX/VIX3M regresó bajo 1 o el VIX cayó ≥ 25% desde su máximo.'],
-  T2: ['Desaceleración', '≥ 5 sesiones después de T1, caída alcanzada en el episodio, sin veto de crédito y dos votos: volatilidad y desaceleración de la caída (EMA 50 o Bollinger).'],
-  T3: ['Validación', '≥ 10 sesiones después de T2 y confirmación: retest del mínimo o 3 cierres sobre la EMA 50 con la EMA subiendo.'],
-  T4: ['Valuación profunda', 'Caída profunda, CAPE debajo de su mediana de 20 años, crédito ≥ 15% bajo su máximo de 12 meses y al menos un voto.'],
+  T0: ['Capitulación', 'Pánico extremo en un desplome rápido, las 4 condiciones el mismo día (una vez por episodio): caída S&P 500 ≤ −15% o QQQ ≤ −20% desde su máximo, caída en 10 sesiones S&P 500 ≥ 10% o QQQ ≥ 13%, VIX/VIX3M > 1.20 y crédito todavía sano (HY < 6%).'],
+  T1: ['Pánico terminando', 'Permiso (S&P 500 ≤ −10% o QQQ ≤ −15% desde su máximo de 12 meses), sin veto de crédito y voto de volatilidad: la curva VIX/VIX3M, armada sobre 1.05, regresó debajo de 1, o el VIX está ≥ 25% debajo de su máximo de 20 días con BHT < 50 (< 55 con el CAPE bajo).'],
+  T2: ['Desaceleración', '≥ 5 sesiones después de T1, caída del episodio S&P 500 ≤ −15% o QQQ ≤ −22%, sin veto de crédito y dos votos: volatilidad y desaceleración de la caída (curvatura de la EMA 50 o regreso a la banda de Bollinger −2σ).'],
+  T3: ['Validación', '≥ 10 sesiones después de T2, sin veto de crédito y confirmación del suelo: retest del mínimo (≤ 3% arriba de él tras rebotar ≥ 8%) con un voto, o 3 cierres arriba de la EMA 50 ascendente.'],
+  T4: ['Valuación profunda', 'Caída S&P 500 ≤ −25% o QQQ ≤ −35%, CAPE debajo de su mediana de 20 años, crédito ≥ 15% debajo de su máximo de 12 meses y al menos un voto. Respaldo: si a los 12 meses del episodio no se activó y el precio está arriba de su EMA 200, compra en 1×.'],
 };
-const SELL: Record<string, [string, string]> = {
-  V1: ['Codicia', 'BHT ≥ 70 y primera debilidad del precio (≥ 3% bajo su máximo de 20 días).'],
-  V2: ['Codicia extrema', 'BHT ≥ 75 y primera debilidad del precio, 15 sesiones después de la venta anterior.'],
-  V3: ['Euforia', 'BHT ≥ 80 y primera debilidad del precio, 15 sesiones después de la venta anterior.'],
-  V4: ['Primera grieta', 'BHT ≥ 70 y cierre debajo de la SMA 50.'],
-  V5: ['Tendencia rota', '3 cierres debajo de la SMA 200 con BHT ≥ 60, o Death Cross con BHT ≥ 55.'],
+const SELL: Record<string, [string, (one: string) => string]> = {
+  V1: ['Codicia', (o) => `BHT ≥ 70 y primera debilidad de ${o}: ≥ 3% debajo de su máximo de 20 días.`],
+  V2: ['Codicia extrema', (o) => `BHT ≥ 75, primera debilidad de ${o} (≥ 3% debajo de su máximo de 20 días) y ≥ 15 sesiones desde la venta por valuación anterior.`],
+  V3: ['Euforia', (o) => `BHT ≥ 80, primera debilidad de ${o} (≥ 3% debajo de su máximo de 20 días) y ≥ 15 sesiones desde la venta por valuación anterior.`],
+  V4: ['Primera grieta', (o) => `BHT ≥ 70 (o crisis de crédito) y cierre de ${o} debajo de su SMA 50.`],
+  V5: ['Tendencia rota', (o) => `Tendencia rota de ${o} después de al menos una venta del ciclo: 3 cierres seguidos debajo de su SMA 200 con BHT ≥ 60, o Death Cross (SMA 50 cruza debajo de la SMA 200) con BHT ≥ 55. En crisis de crédito no exige BHT.`],
 };
 const NET: Record<string, [string, string]> = {
-  Bv: ['Barato con rebote', 'BHT bajo, el precio ya rebota sobre su SMA 50 y el crédito está tranquilo: recompra parte del efectivo que T0–T4 no recompraron.'],
-  Ds: ['Valuación en mínimos', 'BHT muy bajo y el crédito empieza a aliviarse: recompra parte del efectivo de la venta.'],
-  R1e: ['Regreso a máximos', 'El precio regresó a su máximo de 12 meses después de la venta: recompra el efectivo pendiente para no quedarse fuera.'],
+  Bv: ['Barato con rebote', 'BHT < 50 (recompra 50% del efectivo de la venta; con BHT < 40, el 100%), precio arriba de su SMA 50 ascendente, CAPE ≤ 1.25× su mediana de 20 años y sin crisis de crédito.'],
+  Ds: ['Valuación en mínimos', 'Crédito aliviándose (HY ≥ 10% debajo de su máximo de 63 días) y, sin esperar rebote, BHT < 45 recompra 50% del efectivo de la venta, < 40 el 75% y < 35 el 100%; CAPE ≤ 1.25× su mediana de 20 años y sin crisis de crédito.'],
+  R1e: ['Regreso a máximos', 'Después de la venta hubo una corrección y el precio regresó a su máximo de 12 meses con la SMA 50 arriba de la SMA 200 y BHT < 70: recompra todo el efectivo pendiente.'],
 };
 
 const pc = (v: number) => `${Math.round(v * 100)}%`;
@@ -54,7 +56,8 @@ const pc = (v: number) => `${Math.round(v * 100)}%`;
 /** Tarjeta de una acción real (compra, venta o red de seguridad) sobre los datos comunes del día. */
 export function ladderEventCard(route: TrancheRoute, ev: LadderEvent, b: CardBase): AlertCard {
   const [one, three] = INSTR[route];
-  const common = { route: b.route, date: b.date, instruments: b.instruments, bht: b.bht, matrix: b.matrix, link: b.link, live: b.live };
+  const common = { route: b.route, date: b.date, instruments: b.instruments, matrix: b.matrix, link: b.link, live: b.live,
+    bht: { ...b.bht, trendRead: trendNote(b, { kind: ev.kind, id: ev.id }) ?? b.bht.trendRead } };
   if (ev.kind === 'buy') {
     const [title, rule] = BUY[ev.id];
     const size = ev.weight * ev.size;
@@ -64,8 +67,8 @@ export function ladderEventCard(route: TrancheRoute, ev: LadderEvent, b: CardBas
       facts: [{ label: 'Tramo', value: pc(size) }, { label: 'Mezcla', value: mix }, { label: `Precio ${one}`, value: money(ev.price) }] };
   }
   if (ev.kind === 'sell') {
-    const [title, rule] = SELL[ev.id] ?? [ev.id, ''];
-    return { ...common, tone: 'sell', badge: `VENTA ${ev.id}`, title, episode: b.sellCycle, rule,
+    const [title, ruleOf] = SELL[ev.id] ?? [ev.id, () => ''];
+    return { ...common, tone: 'sell', badge: `VENTA ${ev.id}`, title, episode: b.sellCycle, rule: ruleOf(one),
       lead: `La escalera de venta activó ${ev.id} (${title.toLowerCase()}): el modelo reduce ${pc(ev.weight)} de la posición${ev.from3x >= 1 ? `, empezando por ${three}` : ''}${ev.credit ? '; el ciclo lo abrió una crisis de crédito' : ''}.`,
       facts: [{ label: 'Vende', value: `${pc(ev.weight)} de la posición` }, { label: 'Primero de', value: ev.from3x >= 1 ? three : one }, { label: `Precio ${one}`, value: money(ev.price) }] };
   }

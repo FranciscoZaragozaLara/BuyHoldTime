@@ -9,7 +9,8 @@ const half: any = { tranches: [
 const sell: any = { creditCycle: false, tranches: [{ id: 'V5', status: 'today', date: '2022-11-11', price: 280.5, weight: 0.25, from3x: 1 }] };
 const net: any = { events: [{ date: '2022-09-26', rule: 'Ds', pct: 50, price: 268.2 }, { date: '2022-11-11', rule: 'Bv', pct: 15, price: 280.5 }] };
 const base = { route: 'Nasdaq-100 (QQQ / TQQQ)', date: '2022-11-11', instruments: [], bht: { value: 45, band: 'Miedo (oportunidad)', trend: null, trendRead: null }, matrix: null, link: null,
-  drawdown: { title: 'Episodio de caída', rows: [] }, sellCycle: { title: 'Ciclo de venta', rows: [] }, netState: { title: 'Efectivo de la venta', rows: [] } } as CardBase;
+  drawdown: { title: 'Episodio de caída', rows: [] }, sellCycle: { title: 'Ciclo de venta', rows: [] }, netState: { title: 'Efectivo de la venta', rows: [] },
+  ctx: { regime: 'PULLBACK', one: 'QQQ', sma: { price: 280.5, sma50: 290, sma200: 282, below200days: 3, deathCross: false } } } as CardBase;
 
 describe('acciones reales de las escaleras', () => {
   test('solo las del día', () => {
@@ -26,6 +27,7 @@ describe('acciones reales de las escaleras', () => {
     const s = ladderEventCard('voo', sale, base);
     expect(s).toMatchObject({ tone: 'sell', badge: 'VENTA V5', title: 'Tendencia rota', episode: { title: 'Ciclo de venta' } });
     expect(s.lead).toContain('reduce 25% de la posición, empezando por UPRO');
+    expect(s.rule).toContain('Tendencia rota de VOO después de al menos una venta del ciclo');
     const r = ladderEventCard('qqq', rescue, base);
     expect(r).toMatchObject({ tone: 'net', badge: 'RED DE SEGURIDAD', title: 'Barato con rebote', episode: { title: 'Efectivo de la venta' } });
     expect(r.lead).toBe('La red de seguridad recompra hasta 15% del efectivo de la última venta en QQQ.');

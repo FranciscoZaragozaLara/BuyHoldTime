@@ -14,8 +14,8 @@ export const TREND_META: Record<TrendRegime, Meta> = {
   },
   PULLBACK: {
     color: TOKENS.caution, arrow: '↘',
-    es: { name: 'Corrección', rule: 'Abajo de la SMA 50, arriba de la SMA 200', read: 'Retroceso dentro de una tendencia alcista: suele recuperarse; vigilar que no pierda la SMA 200.' },
-    en: { name: 'Pullback', rule: 'Below the 50-day, above the 200-day SMA', read: 'Dip within an uptrend: it usually recovers; watch the 200-day SMA.' },
+    es: { name: 'Corrección', rule: 'Abajo de la SMA 50, arriba de la SMA 200', read: 'Retroceso dentro de una tendencia alcista: suele recuperarse; si pierde la SMA 200 pasa a tendencia bajista.' },
+    en: { name: 'Pullback', rule: 'Below the 50-day, above the 200-day SMA', read: 'Dip within an uptrend: it usually recovers; losing the 200-day SMA turns it into a downtrend.' },
   },
   REBOUND: {
     color: TOKENS.elevated, arrow: '↗',
@@ -24,8 +24,8 @@ export const TREND_META: Record<TrendRegime, Meta> = {
   },
   DOWNTREND: {
     color: TOKENS.risk, arrow: '↘',
-    es: { name: 'Tendencia bajista', rule: 'Abajo de la SMA 50 y de la SMA 200', read: 'Tendencia bajista: históricamente, el mayor riesgo de caídas fuertes; conviene esperar confirmación.' },
-    en: { name: 'Downtrend', rule: 'Below the 50- and 200-day SMA', read: 'Downtrend: historically the highest risk of deep drawdowns; waiting for confirmation is prudent.' },
+    es: { name: 'Tendencia bajista', rule: 'Abajo de la SMA 50 y de la SMA 200', read: 'Tendencia bajista: históricamente, el mayor riesgo de caídas fuertes; por eso conviene comprar por tramos.' },
+    en: { name: 'Downtrend', rule: 'Below the 50- and 200-day SMA', read: 'Downtrend: historically the highest risk of deep drawdowns, which is why buying in tranches is prudent.' },
   },
 };
 

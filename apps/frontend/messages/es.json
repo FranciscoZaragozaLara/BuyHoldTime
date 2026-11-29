@@ -428,23 +428,23 @@
       "bht": {
         "b0": {
           "label": "Miedo Extremo (Alta Oportunidad)",
-          "advice": "Miedo extremo suele ser la mejor oportunidad: considera entrar con más fuerza en QQQ, TQQQ o SOXX tras confirmar pisos y sobreventa con el CAPE y el RSI. El margen solo tiene sentido si toleras alta volatilidad."
+          "advice": "Miedo extremo suele ser la mejor oportunidad: es donde la escalera de compra despliega más (T0–T4), con más apalancado (TQQQ) en los últimos tramos. Entra por tramos y no todo de golpe: el piso solo se confirma después. El margen solo tiene sentido si toleras alta volatilidad."
         },
         "b1": {
           "label": "Miedo (Oportunidad)",
-          "advice": "Zona favorable: puedes considerar margen moderado y apalancados, evitando el margen extremo. Conviene esperar una reversión a tendencia alcista antes de comprar QQQ, TQQQ o empresas de calidad subvaluadas."
+          "advice": "Zona favorable: aquí suele activarse la escalera de compra. Con tendencia alcista puedes sumar exposición; con tendencia bajista conviene entrar por tramos y dejar los apalancados (TQQQ) para cuando la caída se desacelera o se confirma el suelo. Evita el margen extremo."
         },
         "b2": {
           "label": "Neutral",
-          "advice": "Sin señal clara: sugerimos no aumentar apalancados ni margen (TQQQ, SOXL). Mantener posiciones y acumular liquidez y defensivas suele ser la estrategia base."
+          "advice": "Sin señal clara: sugerimos no aumentar apalancados ni margen (TQQQ, SOXL), salvo los tramos de una escalera de compra activa. Mantener posiciones y acumular liquidez y defensivas suele ser la estrategia base."
         },
         "b3": {
           "label": "Codicia (Riesgo)",
-          "advice": "Riesgo en aumento: considera reducir QQQ/TQQQ/SOXX y bajar el margen, manteniendo al menos un 10% en efectivo o SGOV para aprovechar oportunidades."
+          "advice": "Riesgo en aumento: la escalera de venta aún no vende por valuación (empieza en BHT 70). Es momento de prepararse: bajar el margen, no sumar apalancados y mantener al menos un 10% en efectivo o SGOV para aprovechar oportunidades."
         },
         "b4": {
           "label": "Codicia Extrema (Alto Riesgo)",
-          "advice": "Riesgo alto: sugerimos eliminar el margen y dejar los apalancados por debajo del 20%; mover un 20–40% a defensivas (SGOV/IB01 o SCHD según tu perfil), acumular efectivo para las caídas y recortar de forma gradual acciones y ETFs caros conforme suba el CAPE Ratio."
+          "advice": "Riesgo alto: la escalera de venta reduce por tramos al primer signo de debilidad (V1–V3 con BHT 70/75/80), empezando por los apalancados. Sugerimos eliminar el margen, dejar los apalancados por debajo del 20%, mover un 20–40% a defensivas (SGOV/IB01 o SCHD según tu perfil) y acumular efectivo para las caídas."
         }
       },
       "ratioDesc": "Valuación relativa a su media de 3 años.",

@@ -67,7 +67,9 @@ export type StrategyResult = {
   perf: Array<{ years: number; n: number; avgPct: number | null; medianPct: number | null; positivePct: number | null; nominal: number | null; targetDate: string; cagrPct: number | null }>;
   /** Régimen del día y celda de la matriz BHT × tendencia que le toca. */
   trend: string | null;
-  matrix: { cells: MatrixCell[]; current: { band: number; parentBand: number; regime: string | null }; bandLo: readonly number[] };
+  matrix: { cells: MatrixCell[]; current: { band: number; parentBand: number; regime: string | null }; bandLo: readonly number[];
+    /** Primer y último día que entran a la matriz (los últimos 12 meses aún no tienen resultado a 12 meses). */
+    from: string | null; to: string | null };
   /** Comprar en la fecha y mantener hasta hoy (último cierre), por instrumento. CAGR solo con ≥ 1 año. */
   sinceDate: Record<Instrument, {
     buyPrice: number | null; lastPrice: number | null; lastDate: string | null; years: number | null; totalPct: number | null; cagrPct: number | null;
@@ -169,6 +171,7 @@ export function computeBhtStrategy(s: StrategySeries, date: string, instrument: 
 
   // 4) Matriz BHT × tendencia (12 meses hacia adelante; caída = peor cierre de esos 12 meses contra la entrada).
   const acc = new Map<string, { rets: number[]; mdds: number[] }>();
+  let mxFrom: string | null = null, mxTo: string | null = null;
   if (s.trend) {
     for (let k = 0; k < s.dates.length; k++) {
       const b = s.bht[k], r = s.trend[k], p0 = px[k];
@@ -183,6 +186,7 @@ export function computeBhtStrategy(s: StrategySeries, date: string, instrument: 
       a.rets.push((px[j]! / p0 - 1) * 100);
       a.mdds.push((lo / p0 - 1) * 100);
       acc.set(key, a);
+      mxFrom ??= s.dates[k]; mxTo = s.dates[k];
     }
   }
   const cells: MatrixCell[] = [];
@@ -207,7 +211,7 @@ export function computeBhtStrategy(s: StrategySeries, date: string, instrument: 
   return {
     date: s.dates[i], instrument, window, bht, range,
     trend: trendToday,
-    matrix: { cells, current: { band: matrixBandOf(bht), parentBand: bandOf(bht), regime: trendToday }, bandLo: MATRIX_BAND_LO },
+    matrix: { cells, current: { band: matrixBandOf(bht), parentBand: bandOf(bht), regime: trendToday }, bandLo: MATRIX_BAND_LO, from: mxFrom, to: mxTo },
     frequency: { all: { count: allC, total: allN, pct: pct(allC, allN) }, last5y: { count: c5, total: n5, pct: pct(c5, n5) } },
     percentile: { all: pct(allLe, allN), last5y: pct(le5, n5) },
     base: { price: basePrice ?? null, today, todayPrice: todayPrice ?? null },
