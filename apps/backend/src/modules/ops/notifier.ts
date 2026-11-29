@@ -6,9 +6,12 @@
 // Los errores no incluyen el token ni la contraseña.
 import * as nodemailer from 'nodemailer';
 
+/** Versiones enriquecidas opcionales: HTML de correo y HTML de Telegram (b, i, code, pre, a). */
+export type RichContent = { html?: string; telegramHtml?: string };
+
 export interface AlertChannel {
   name: 'telegram' | 'email';
-  send(subject: string, text: string): Promise<void>;
+  send(subject: string, text: string, rich?: RichContent): Promise<void>;
 }
 
 type Env = Record<string, string | undefined>;
@@ -19,13 +22,15 @@ export function telegramChannel(env: Env, fetchFn: typeof fetch = fetch): AlertC
   if (!token || !chat) return null;
   return {
     name: 'telegram',
-    async send(subject, text) {
-      const body = `${subject}\n\n${text}`.slice(0, TELEGRAM_MAX);
+    async send(subject, text, rich) {
+      // Con HTML de Telegram (si cabe); si no, texto plano con el asunto.
+      const html = rich?.telegramHtml && rich.telegramHtml.length <= TELEGRAM_MAX ? rich.telegramHtml : null;
+      const body = html ?? `${subject}\n\n${text}`.slice(0, TELEGRAM_MAX);
       let res: Response;
       try {
         res = await fetchFn(`https://api.telegram.org/bot${token}/sendMessage`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ chat_id: chat, text: body, disable_web_page_preview: true }),
+          body: JSON.stringify({ chat_id: chat, text: body, disable_web_page_preview: true, ...(html ? { parse_mode: 'HTML' } : {}) }),
           signal: AbortSignal.timeout(15000),
         });
       } catch (e: any) {
@@ -43,9 +48,9 @@ export function emailChannel(env: Env, createTransport = nodemailer.createTransp
   const transport = createTransport({ host: env.SMTP_HOST?.trim() || 'smtp.gmail.com', port, secure: port === 465, auth: { user, pass } });
   return {
     name: 'email',
-    async send(subject, text) {
+    async send(subject, text, rich) {
       try {
-        await transport.sendMail({ from: env.SMTP_FROM?.trim() || user, to, subject, text });
+        await transport.sendMail({ from: env.SMTP_FROM?.trim() || user, to, subject, text, ...(rich?.html ? { html: rich.html } : {}) });
       } catch (e: any) {
         throw new Error(`Correo no enviado (${e?.code ?? e?.responseCode ?? 'error'})`);
       }
