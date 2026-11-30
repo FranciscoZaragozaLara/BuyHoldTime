@@ -147,23 +147,29 @@ export function nearLadderMarkers(streaks: T1NearStreak[] | null | undefined, ti
 }
 
 /** Cambio del interruptor de volatilidad de la estrategia TQQQ (backend tqqq-switch.ts): on = regresa a TQQQ. */
-export type SwitchLadderEvent = { date: string; on: boolean; vol: number; qqq: number };
+export type SwitchLadderEvent = { date: string; on: boolean; vol: number; qqq: number; /** Parte en TQQQ (0.5 = mitad y mitad por BHT < 15). */ frac?: number; bht?: number | null };
 export const SWITCH_COLOR = '#d946ef';
-/** «→QQQ» (sale de TQQQ, arriba) y «→TQQQ» (regresa, abajo) en fucsia; solo fechas de la gráfica. */
+const fracOf = (e: SwitchLadderEvent) => e.frac ?? (e.on ? 1 : 0);
+/** «→QQQ» (sale de TQQQ, arriba, fucsia), «→½TQQQ» (BHT ultra barato, abajo, ámbar) y «→TQQQ» (regresa, abajo,
+ *  fucsia); solo fechas de la gráfica. */
 export function switchLadderMarkers(events: SwitchLadderEvent[] | null | undefined, times?: Set<string>): SignalMarker[] {
   return (events ?? [])
     .filter((e) => !times || times.has(e.date))
-    .map((e) => ({
-      position: e.on ? 'belowBar' as const : 'aboveBar' as const, shape: e.on ? 'arrowUp' as const : 'arrowDown' as const, color: SWITCH_COLOR,
-      text: e.on ? '→TQQQ' : '→QQQ', size: 0.8, time: e.date, kind: 'near' as const, priority: 2.8,
-    }));
+    .map((e) => {
+      const f = fracOf(e), up = f > 0;
+      return {
+        position: up ? 'belowBar' as const : 'aboveBar' as const, shape: up ? 'arrowUp' as const : 'arrowDown' as const, color: f > 0 && f < 1 ? TOKENS.caution : SWITCH_COLOR,
+        text: f >= 1 ? '→TQQQ' : f > 0 ? '→½TQQQ' : '→QQQ', size: 0.8, time: e.date, kind: 'near' as const, priority: 2.8,
+      };
+    });
 }
-/** Periodos con la parte invertida en QQQ: [desde, hasta) entre cada salida y su regreso (abierto si sigue fuera). */
-export function switchOffPeriods(events: SwitchLadderEvent[] | null | undefined): Array<{ from: string; to: string | null }> {
-  const out: Array<{ from: string; to: string | null }> = [];
+/** Periodos con algo de la parte invertida en QQQ: [desde, hasta) y la parte que sigue en TQQQ (0 o 0.5). */
+export function switchOffPeriods(events: SwitchLadderEvent[] | null | undefined): Array<{ from: string; to: string | null; frac: number }> {
+  const out: Array<{ from: string; to: string | null; frac: number }> = [];
   for (const e of events ?? []) {
-    if (!e.on) out.push({ from: e.date, to: null });
-    else if (out.length && out[out.length - 1].to == null) out[out.length - 1].to = e.date;
+    const f = fracOf(e), open = out.length && out[out.length - 1].to == null;
+    if (open) out[out.length - 1].to = e.date;
+    if (f < 1) out.push({ from: e.date, to: null, frac: f });
   }
   return out;
 }

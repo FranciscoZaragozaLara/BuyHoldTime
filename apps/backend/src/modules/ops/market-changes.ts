@@ -4,7 +4,7 @@
 // borde, el nuevo estado debe sostenerse varios cierres seguidos (CONFIRM): el régimen 3 (como los 3 cierres de V5 contra la
 // SMA 200; 2026: 9 avisos) y la banda 5, porque el BHT oscila mucho alrededor de 62 (2026: 16 avisos con 3 cierres, 8 con 5).
 import { fmtDate, money, type AlertCard } from './alert-card';
-import type { SwitchEvent } from '../backtesting/tqqq-switch';
+import { CHEAP_WARNING, type SwitchEvent } from '../backtesting/tqqq-switch';
 import { BHT_BAND_NAMES, BHT_BAND_RANGES, trendName, trendRuleOf, type CardBase } from './card-context';
 
 export const CONFIRM = { regime: 3, band: 5 };
@@ -101,16 +101,23 @@ export function bandChangeCard(ch: StateChange<number>, b: CardBase): AlertCard 
   };
 }
 
-/** Cambio del interruptor de volatilidad de la estrategia TQQQ (backtesting/tqqq-switch.ts). */
-export function switchCard(ev: SwitchEvent, cfg: { off: number; on: number }, b: CardBase): AlertCard {
+/** Cambio del interruptor de volatilidad de la estrategia TQQQ (backtesting/tqqq-switch.ts): a QQQ, de regreso a TQQQ o
+ *  mitad y mitad por BHT ultra barato (con la advertencia de 2009). */
+export function switchCard(ev: SwitchEvent, cfg: { off: number; on: number; cheapBht: number }, b: CardBase): AlertCard {
   const v = `${(ev.vol * 100).toFixed(1)}%`, off = `${Math.round(cfg.off * 100)}%`, on = `${Math.round(cfg.on * 100)}%`;
+  const where = ev.frac >= 1 ? 'TQQQ' : ev.frac <= 0 ? 'QQQ' : '½ TQQQ · ½ QQQ';
+  const same = 'Las escaleras de compra y venta siguen igual.';
+  const half = ev.frac > 0 && ev.frac < 1;
   return {
     ...common(b), route: 'Estrategia TQQQ (señales de QQQ)', tone: 'switch', badge: 'TQQQ · INTERRUPTOR DE VOLATILIDAD', bht: b.bht,
-    title: ev.on ? 'De QQQ de regreso a TQQQ' : 'De TQQQ a QQQ',
-    lead: ev.on
-      ? `La volatilidad de 20 días de QQQ bajó a ${v} anual (menos de ${on}): la estrategia TQQQ regresa la parte invertida de QQQ a TQQQ. Las escaleras de compra y venta siguen igual.`
-      : `La volatilidad de 20 días de QQQ subió a ${v} anual (más de ${off}): la estrategia TQQQ pasa la parte invertida de TQQQ a QQQ hasta que baje de ${on}. Con volatilidad alta el 3× pierde más por el arrastre diario. Las escaleras de compra y venta siguen igual.`,
-    facts: [{ label: 'Volatilidad 20 días QQQ', value: v }, { label: 'Parte invertida en', value: ev.on ? 'TQQQ' : 'QQQ' }, { label: 'Precio QQQ', value: money(ev.qqq) }],
-    rule: `Estrategia TQQQ: escaleras con las señales de QQQ; la parte invertida está en TQQQ salvo cuando la volatilidad de 20 días de QQQ supera ${off} anual (regresa debajo de ${on}). Backtest 1999–2026 (TQQQ sintético antes de 2010): caída máxima −78% → −64% con rendimiento similar; ~1 cambio al año.`,
+    title: ev.frac >= 1 ? 'De regreso a TQQQ' : half ? 'Mitad TQQQ / mitad QQQ (BHT ultra barato)' : 'De TQQQ a QQQ',
+    lead: ev.frac >= 1
+      ? `La volatilidad de 20 días de QQQ bajó a ${v} anual (menos de ${on}): la estrategia TQQQ regresa toda la parte invertida a TQQQ. ${same}`
+      : half
+        ? `Con la volatilidad de 20 días de QQQ en ${v} (interruptor apagado) el BHT bajó a ${ev.bht != null ? ev.bht.toFixed(1) : '—'}, debajo de ${cfg.cheapBht}: la estrategia TQQQ deja la parte invertida mitad en TQQQ y mitad en QQQ hasta que la volatilidad baje de ${on}. ${same}`
+        : `La volatilidad de 20 días de QQQ subió a ${v} anual (más de ${off}): la estrategia TQQQ pasa la parte invertida de TQQQ a QQQ hasta que baje de ${on}. Con volatilidad alta el 3× pierde más por el arrastre diario. ${same}`,
+    facts: [{ label: 'Volatilidad 20 días QQQ', value: v }, { label: 'Parte invertida en', value: where }, half ? { label: 'BHT', value: ev.bht != null ? ev.bht.toFixed(1) : '—' } : { label: 'Precio QQQ', value: money(ev.qqq) }],
+    rule: `Estrategia TQQQ: escaleras con las señales de QQQ; la parte invertida está en TQQQ salvo cuando la volatilidad de 20 días de QQQ supera ${off} anual (regresa debajo de ${on}); si en ese periodo el BHT baja de ${cfg.cheapBht}, queda mitad TQQQ / mitad QQQ. Backtest 1999–2026 (TQQQ sintético antes de 2010): caída máxima −78% → −68% con más rendimiento; ~1 cambio al año.`,
+    ...(half ? { caution: CHEAP_WARNING } : {}),
   };
 }

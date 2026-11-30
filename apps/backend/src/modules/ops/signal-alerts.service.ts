@@ -123,8 +123,8 @@ export class SignalAlertsService {
       this.logger.log(`cambio de banda BHT ${band.from} → ${band.to} (${date})`);
     }
     if (sw) {
-      sent.push(...(await this.once(`switch:${sw.on ? 'tqqq' : 'qqq'}:${date}`, () => switchCard(sw, swState!.cfg, b))));
-      this.logger.log(`interruptor TQQQ → ${sw.on ? 'TQQQ' : 'QQQ'} (${date})`);
+      sent.push(...(await this.once(`switch:${sw.frac}:${date}`, () => switchCard(sw, swState!.cfg, b))));
+      this.logger.log(`interruptor TQQQ → ${sw.frac >= 1 ? 'TQQQ' : sw.frac <= 0 ? 'QQQ' : '½ TQQQ · ½ QQQ'} (${date})`);
     }
     return sent;
   }

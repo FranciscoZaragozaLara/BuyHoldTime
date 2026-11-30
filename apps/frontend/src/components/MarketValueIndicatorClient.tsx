@@ -213,8 +213,9 @@ export const MarketValueIndicatorClient: React.FC<MarketValueIndicatorClientProp
     if (switchOff.length) {
       const band = chart.addSeries(HistogramSeries, { priceScaleId: 'swband', priceLineVisible: false, lastValueVisible: false, base: 0, color: `${SWITCH_COLOR}33` });
       chart.priceScale('swband').applyOptions({ visible: false, scaleMargins: { top: 0, bottom: 0 } });
-      const inOff = (t: string) => switchOff.some((p) => t >= p.from && (p.to == null || t < p.to));
-      band.setData(points.map((p) => (p.daily && inOff(p.time) ? { time: p.time as Time, value: 1 } : { time: p.time as Time })));
+      // Fucsia = todo en QQQ; ámbar tenue = mitad TQQQ / mitad QQQ (BHT < 15).
+      const periodOf = (t: string) => switchOff.find((p) => t >= p.from && (p.to == null || t < p.to));
+      band.setData(points.map((p) => { const per = p.daily ? periodOf(p.time) : undefined; return per ? { time: p.time as Time, value: 1, color: per.frac > 0 ? `${TOKENS.caution}2e` : `${SWITCH_COLOR}33` } : { time: p.time as Time }; }));
     }
 
     // Create Series
@@ -755,8 +756,9 @@ export const MarketValueIndicatorClient: React.FC<MarketValueIndicatorClientProp
             <span><b style={{ color: TOKENS.caution }}>▲ Golden Cross</b> / <b className="text-slate-400">▼ Death Cross</b> {locale === 'es' ? 'SMA 50 cruza la SMA 200 del instrumento (el Death Cross solo con BHT ≥ 50: con BHT bajo llega tarde, cerca de los pisos)' : 'instrument 50-day SMA crosses its 200-day SMA (Death Cross only with BHT ≥ 50: with a low BHT it comes late, near bottoms)'}</span>
             {instrument === 'tqqq' && (
               <span><b style={{ color: SWITCH_COLOR }}>▼ →QQQ / ▲ →TQQQ</b> {locale === 'es'
-                ? 'interruptor de volatilidad de la estrategia TQQQ: con la volatilidad de 20 días de QQQ arriba de 30% lo invertido pasa a QQQ (franja fucsia) y regresa a TQQQ debajo de 25%'
-                : 'TQQQ strategy volatility switch: with QQQ 20-day volatility above 30% the invested part moves to QQQ (fuchsia band) and returns to TQQQ below 25%'}</span>
+                ? 'interruptor de volatilidad de la estrategia TQQQ: con la volatilidad de 20 días de QQQ arriba de 30% lo invertido pasa a QQQ (franja fucsia) y regresa a TQQQ debajo de 25% · '
+                : 'TQQQ strategy volatility switch: with QQQ 20-day volatility above 30% the invested part moves to QQQ (fuchsia band) and returns to TQQQ below 25% · '}
+                <b style={{ color: TOKENS.caution }}>▲ →½TQQQ</b> {locale === 'es' ? 'con el BHT < 15, mitad TQQQ / mitad QQQ (franja ámbar; con cuidado: en 2009 TQQQ cayó otro 26% antes del piso)' : 'with BHT < 15, half TQQQ / half QQQ (amber band; careful: in 2009 TQQQ fell another 26% before the low)'}</span>
             )}
             <span className="text-slate-500">{locale === 'es' ? 'Lectura del modelo, no recomendación.' : 'Model reading, not advice.'}</span>
           </div>

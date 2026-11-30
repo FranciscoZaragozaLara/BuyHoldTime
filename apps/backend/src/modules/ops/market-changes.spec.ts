@@ -51,13 +51,21 @@ describe('tarjetas de cambio', () => {
 
 describe('interruptor de TQQQ', () => {
   test('tarjeta de salida a QQQ y de regreso a TQQQ', () => {
-    const off = switchCard({ date: '2026-11-05', on: false, vol: 0.3128, qqq: 647.05 }, { off: 0.3, on: 0.25 }, base);
+    const off = switchCard({ date: '2026-11-05', on: false, frac: 0, vol: 0.3128, qqq: 647.05, bht: 60 }, { off: 0.3, on: 0.25, cheapBht: 15 }, base);
     expect(off).toMatchObject({ tone: 'switch', badge: 'TQQQ · INTERRUPTOR DE VOLATILIDAD', title: 'De TQQQ a QQQ', route: 'Estrategia TQQQ (señales de QQQ)' });
     expect(off.lead).toContain('subió a 31.3% anual (más de 30%)');
     expect(off.facts).toEqual([{ label: 'Volatilidad 20 días QQQ', value: '31.3%' }, { label: 'Parte invertida en', value: 'QQQ' }, { label: 'Precio QQQ', value: '$647.05' }]);
-    const on = switchCard({ date: '2026-07-20', on: true, vol: 0.238, qqq: 696.06 }, { off: 0.3, on: 0.25 }, base);
-    expect(on.title).toBe('De QQQ de regreso a TQQQ');
+    const on = switchCard({ date: '2026-07-20', on: true, frac: 1, vol: 0.238, qqq: 696.06, bht: 66 }, { off: 0.3, on: 0.25, cheapBht: 15 }, base);
+    expect(on.title).toBe('De regreso a TQQQ');
     expect(on.lead).toContain('bajó a 23.8% anual (menos de 25%)');
+    expect(off.caution).toBeUndefined();
+  });
+  test('mitad y mitad con BHT ultra barato, con la advertencia de 2009', () => {
+    const h = switchCard({ date: '2009-01-20', on: false, frac: 0.5, vol: 0.52, qqq: 24.24, bht: 4.2 }, { off: 0.3, on: 0.25, cheapBht: 15 }, base);
+    expect(h.title).toBe('Mitad TQQQ / mitad QQQ (BHT ultra barato)');
+    expect(h.lead).toContain('el BHT bajó a 4.2, debajo de 15');
+    expect(h.facts[1]).toEqual({ label: 'Parte invertida en', value: '½ TQQQ · ½ QQQ' });
+    expect(h.caution).toContain('TQQQ cayó otro 25.9%');
   });
 });
 

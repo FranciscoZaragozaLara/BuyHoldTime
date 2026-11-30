@@ -5,17 +5,30 @@
 // 2010: 1999–2026 CAGR 35.1% → 36.7% y caída máx. −78% → −64%; 2010–2026 51.1% → 51.4% y −70% → −50%; ~1 cambio al año.
 // La señal se toma al cierre y se ejecuta en ese cierre (con un día de retraso la caída baja igual, pero en 2020–2026
 // el rendimiento fue ~8 puntos menor).
+//
+// Excepción con BHT ultra barato (decisión del usuario, 29-nov-2026): con el interruptor apagado y BHT < 15, la parte
+// invertida queda mitad TQQQ / mitad QQQ hasta que el interruptor se encienda solo. Solo 2 episodios desde 1999 (ene–abr
+// 2009 y abr–oct 2020): CAGR 1999–2026 36.7% → 37.9%, 2010–2026 51.4% → 52.3%, caída máx. 1999–2026 −64% → −68%. Con
+// cuidado: entró el 20-ene-2009 (BHT 4.2) y hasta el piso del 9-mar TQQQ cayó otro 25.9% (la mezcla 16.9%). El filtro
+// de crédito no lo evita (la crisis formal expiró el 30-dic-2008; el alivio se activó el 27-ene-2009 y el crédito volvió
+// a estresarse del 12-mar al 23-abr, después del piso) y lo empeora. En la burbuja punto com el BHT nunca bajó de 15.
 
 type Num = number | null;
-export const TQQQ_SWITCH_CFG = { window: 20, off: 0.30, on: 0.25 };
+export const TQQQ_SWITCH_CFG = { window: 20, off: 0.30, on: 0.25, cheapBht: 15, cheapMix: 0.5 };
+/** Advertencia de la excepción (sitio y avisos). */
+export const CHEAP_WARNING = 'Con cuidado: con el BHT ultra barato el mercado todavía puede caer. En 2009 esta regla habría entrado el 20-ene (BHT 4.2) y hasta el piso del 9-mar TQQQ cayó otro 25.9% (la mezcla mitad y mitad 16.9%) antes de rebotar; la crisis de crédito ya no la habría frenado (el alivio llegó el 27-ene y el crédito volvió a estresarse de mediados de marzo a abril). En la burbuja punto com el BHT nunca bajó de 15; con 20–25 habría comprado TQQQ en oct-2001 y perdido 87–88% más hasta el piso de oct-2002. Solo hay 2 episodios con BHT < 15 desde 1999.';
 
-export type SwitchDay = { vol: Num; on: boolean };
-export type SwitchEvent = { date: string; on: boolean; vol: number; qqq: number };
+/** frac: parte invertida en TQQQ (1 = TQQQ, 0.5 = mitad y mitad por BHT ultra barato, 0 = QQQ). */
+export type SwitchDay = { vol: Num; on: boolean; frac: number };
+export type SwitchEvent = { date: string; on: boolean; frac: number; vol: number; qqq: number; bht: Num };
 export type SwitchState = {
   /** Volatilidad anualizada de 20 días de QQQ (fracción). */
   vol: Num;
-  /** true = invertido en TQQQ; false = estacionado en QQQ. */
+  /** true = interruptor encendido (TQQQ). */
   on: boolean;
+  /** Parte invertida en TQQQ hoy. */
+  frac: number;
+  bht: Num;
   /** Último cambio (o null si nunca cambió). */
   since: string | null;
   cfg: typeof TQQQ_SWITCH_CFG;
@@ -23,11 +36,14 @@ export type SwitchState = {
   events: SwitchEvent[];
 };
 
-/** Estado del interruptor de cada día con histéresis (sale > off, vuelve < on). Sin dato suficiente sigue el anterior. */
-export function volSwitch(px: Num[], cfg = TQQQ_SWITCH_CFG): SwitchDay[] {
+/**
+ * Estado del interruptor de cada día con histéresis (sale > off, vuelve < on; sin dato suficiente sigue el anterior) y la
+ * excepción: apagado con BHT < cheapBht → mitad y mitad, y se queda así hasta que el interruptor se enciende.
+ */
+export function volSwitch(px: Num[], bht: Num[] = [], cfg = TQQQ_SWITCH_CFG): SwitchDay[] {
   const w = cfg.window, out: SwitchDay[] = [];
   const lr: Num[] = px.map((p, k) => (k > 0 && p != null && px[k - 1] != null && (px[k - 1] as number) > 0 ? Math.log(p / (px[k - 1] as number)) : null));
-  let on = true;
+  let on = true, latched = false, lastBht: Num = null;
   for (let k = 0; k < px.length; k++) {
     let vol: Num = null;
     if (k >= w) {
@@ -39,14 +55,20 @@ export function volSwitch(px: Num[], cfg = TQQQ_SWITCH_CFG): SwitchDay[] {
         else if (!on && vol < cfg.on) on = true;
       }
     }
-    out.push({ vol, on });
+    if (bht[k] != null) lastBht = bht[k];
+    if (on) latched = false;
+    else if (lastBht != null && lastBht < cfg.cheapBht) latched = true;
+    out.push({ vol, on, frac: on ? 1 : latched ? cfg.cheapMix : 0 });
   }
   return out;
 }
 
 /** Estado al índice D y los cambios hasta ahí. */
-export function switchStateAt(dates: string[], px: Num[], days: SwitchDay[], D: number): SwitchState {
+export function switchStateAt(dates: string[], px: Num[], days: SwitchDay[], D: number, bht: Num[] = []): SwitchState {
   const events: SwitchEvent[] = [];
-  for (let k = 1; k <= D; k++) if (days[k].on !== days[k - 1].on && days[k].vol != null) events.push({ date: dates[k], on: days[k].on, vol: days[k].vol as number, qqq: px[k] as number });
-  return { vol: days[D]?.vol ?? null, on: days[D]?.on ?? true, since: events.length ? events[events.length - 1].date : null, cfg: TQQQ_SWITCH_CFG, events };
+  const bAt = (k: number) => { for (let j = k; j >= 0; j--) if (bht[j] != null) return bht[j] as number; return null; };
+  for (let k = 1; k <= D; k++) {
+    if (days[k].frac !== days[k - 1].frac && days[k].vol != null) events.push({ date: dates[k], on: days[k].on, frac: days[k].frac, vol: days[k].vol as number, qqq: px[k] as number, bht: bAt(k) });
+  }
+  return { vol: days[D]?.vol ?? null, on: days[D]?.on ?? true, frac: days[D]?.frac ?? 1, bht: bAt(D), since: events.length ? events[events.length - 1].date : null, cfg: TQQQ_SWITCH_CFG, events };
 }

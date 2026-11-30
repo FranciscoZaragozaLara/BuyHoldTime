@@ -245,7 +245,11 @@ describe('interruptor de volatilidad de TQQQ en la gráfica', () => {
     expect(m.map((x) => [x.text, x.position, x.color])).toEqual([['→QQQ', 'aboveBar', SWITCH_COLOR], ['→TQQQ', 'belowBar', SWITCH_COLOR]]);
   });
   it('periodos en QQQ, el último abierto', () => {
-    expect(switchOffPeriods(ev)).toEqual([{ from: '2026-06-23', to: '2026-07-20' }, { from: '2026-11-05', to: null }]);
+    expect(switchOffPeriods(ev)).toEqual([{ from: '2026-06-23', to: '2026-07-20', frac: 0 }, { from: '2026-11-05', to: null, frac: 0 }]);
+    // BHT < 15 con el interruptor apagado: de QQQ a mitad y mitad, y de regreso a TQQQ.
+    const h = [{ date: '2009-01-02', on: false, frac: 0, vol: 0.5, qqq: 30 }, { date: '2009-01-20', on: false, frac: 0.5, vol: 0.5, qqq: 24, bht: 4.2 }, { date: '2009-05-01', on: true, frac: 1, vol: 0.24, qqq: 33 }];
+    expect(switchOffPeriods(h)).toEqual([{ from: '2009-01-02', to: '2009-01-20', frac: 0 }, { from: '2009-01-20', to: '2009-05-01', frac: 0.5 }]);
+    expect(switchLadderMarkers(h).map((m) => m.text)).toEqual(['→QQQ', '→½TQQQ', '→TQQQ']);
     expect(switchOffPeriods([])).toEqual([]);
   });
 });

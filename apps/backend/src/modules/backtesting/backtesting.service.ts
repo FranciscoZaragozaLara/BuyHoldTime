@@ -10,7 +10,7 @@ import { monthlyPartsFromDaily } from './bht-forward';
 import { computeBhtStrategy, type Instrument as StrategyInstrument, type SampleWindow, type StrategySeries } from './bht-strategy';
 import { computeBhtDrawdowns } from './bht-drawdowns';
 import { NET_RULE, computeReentry, simulateReentry, systemSince, type SystemSwitch } from './reentry';
-import { switchStateAt, volSwitch, type SwitchDay } from './tqqq-switch';
+import { CHEAP_WARNING, switchStateAt, volSwitch, type SwitchDay } from './tqqq-switch';
 import { dayQuote } from './day-quotes';
 import { computeSellTranches, computeTranches, loadTrancheSeries, prepareTranches, t1NearStreaks, type PreparedTranches, type SectorRule, type SellEvent, type BuyEvent, type T1NearEvent, type TrancheRoute, type TrancheSeries, type TranchesResult } from './tranches';
 import { liveTrend } from './trend-regime';
@@ -896,7 +896,7 @@ export class BacktestingService {
     if (instrument === 'tqqq') {
       let D = -1;
       for (let k = P.s.dates.length - 1; k >= 0; k--) if (P.s.dates[k] <= date) { D = k; break; }
-      if (D >= 0) out.tqqqSwitch = switchStateAt(P.s.dates, P.qqq, this.switchDays(P), D);
+      if (D >= 0) out.tqqqSwitch = { ...switchStateAt(P.s.dates, P.qqq, this.switchDays(P), D, P.s.bht ?? []), warning: CHEAP_WARNING };
     }
     return out.half === null && out.extraVote === null ? { error: 'not found' } : out;
   }
@@ -906,12 +906,12 @@ export class BacktestingService {
     const ck = 'tr:switch:qqq';
     const hit = this.strategyCache.get<{ P: PreparedTranches; days: SwitchDay[] }>(ck);
     if (hit && hit.P === P) return hit.days;
-    const days = volSwitch(P.qqq);
+    const days = volSwitch(P.qqq, P.s.bht ?? []);
     this.strategyCache.set(ck, { P, days });
     return days;
   }
   private tqqqSwitch(P: PreparedTranches): SystemSwitch {
-    return { on: this.switchDays(P).map((d) => d.on), park: P.qqq, parkName: 'QQQ' };
+    return { frac: this.switchDays(P).map((d) => d.frac), park: P.qqq, parkName: 'QQQ' };
   }
 
   /** Compras (T0–T4) y ventas (V1–V5) de los tranches en una pasada cada una, para la gráfica de /indicators. */
@@ -927,7 +927,7 @@ export class BacktestingService {
     computeTranches(P, last, 'half', { onFire: (e) => buys.push(e), onNear: (e) => nearDays.push(e), onT0Near: (e) => near0Days.push(e) });
     computeSellTranches(P, last, (e) => sells.push(e));
     // Cambios del interruptor de volatilidad de la estrategia TQQQ (solo ruta QQQ), para marcar sus periodos en QQQ.
-    const switches = route === 'qqq' ? switchStateAt(P.s.dates, P.qqq, this.switchDays(P), P.s.dates.length - 1).events : [];
+    const switches = route === 'qqq' ? switchStateAt(P.s.dates, P.qqq, this.switchDays(P), P.s.dates.length - 1, P.s.bht ?? []).events : [];
     const out = { route, buys, sells, net: simulateReentry(P, NET_RULE).netEvents, near: t1NearStreaks(nearDays, P.s.dates), near0: t1NearStreaks(near0Days, P.s.dates), switches };
     this.strategyCache.set(key, out);
     return out;

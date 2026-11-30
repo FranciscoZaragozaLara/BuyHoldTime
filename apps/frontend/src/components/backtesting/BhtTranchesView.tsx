@@ -13,7 +13,16 @@ import { CREDIT_META, creditStatus, MODE_META, pnlColor, SELL_LIGHT, trancheMode
  *  TQQQ, con el interruptor de volatilidad). La gráfica solo tiene rutas VOO y QQQ. */
 type Route = 'voo' | 'qqq' | 'tqqq';
 type ChartRoute = 'voo' | 'qqq';
-type SwitchState = { vol: number | null; on: boolean; since: string | null; cfg: { window: number; off: number; on: number }; events: Array<{ date: string; on: boolean; vol: number; qqq: number }> };
+/** frac = parte invertida en TQQQ (1, 0.5 = mitad y mitad por BHT ultra barato, 0 = QQQ). */
+type SwitchState = { vol: number | null; on: boolean; frac: number; bht: number | null; since: string | null; cfg: { window: number; off: number; on: number; cheapBht: number }; events: Array<{ date: string; on: boolean; frac: number; vol: number; qqq: number; bht: number | null }> };
+const mixLabel = (f: number) => (f >= 1 ? 'TQQQ' : f <= 0 ? 'QQQ' : '½ TQQQ · ½ QQQ');
+/** Color de cada estado: TQQQ verde, QQQ fucsia, mitad y mitad ámbar. */
+const mixColor = (f: number) => (f >= 1 ? TOKENS.favorable : f <= 0 ? SWITCH_COLOR : TOKENS.caution);
+/** Advertencia de la excepción con BHT ultra barato (backend CHEAP_WARNING). */
+const CHEAP_NOTE = {
+  es: 'Con cuidado: con el BHT ultra barato el mercado todavía puede caer. En 2009 esta regla habría entrado el 20-ene (BHT 4.2) y hasta el piso del 9-mar TQQQ cayó otro 25.9% (la mezcla mitad y mitad 16.9%) antes de rebotar; la crisis de crédito ya no la habría frenado (el alivio llegó el 27-ene y el crédito volvió a estresarse de mediados de marzo a abril). En la burbuja punto com el BHT nunca bajó de 15; con 20–25 habría comprado TQQQ en oct-2001 y perdido 87–88% más hasta el piso de oct-2002. Solo hay 2 episodios con BHT < 15 desde 1999.',
+  en: 'Careful: with an ultra-cheap BHT the market can still fall. In 2009 this rule would have entered on 20-Jan (BHT 4.2) and TQQQ fell another 25.9% until the 9-Mar low (the half-and-half mix 16.9%) before rebounding; the credit crisis would no longer have stopped it (credit eased on 27-Jan and was stressed again from mid-March to April). In the dot-com bubble the BHT never fell below 15; with 20–25 it would have bought TQQQ in Oct-2001 and lost another 87–88% until the Oct-2002 low. Only 2 episodes with BHT < 15 since 1999.',
+};
 /** Color del interruptor de volatilidad (igual que su aviso y Drawdowns). */
 const SWITCH_COLOR = '#d946ef';
 type Rule = 'half' | 'extraVote';
@@ -140,7 +149,7 @@ export default function BhtTranchesView({ date, locale, initialRoute = 'qqq', ch
   const ndx = route !== 'voo';
   const sw = route === 'tqqq' ? both?.tqqqSwitch ?? null : null;
   // Estrategia TQQQ: todo lo invertido está en TQQQ (o en QQQ con el interruptor apagado).
-  const [one, three] = route === 'qqq' ? ['QQQ', 'TQQQ'] : route === 'tqqq' ? [sw && !sw.on ? 'QQQ' : 'TQQQ', sw && !sw.on ? 'QQQ' : 'TQQQ'] : ['VOO', 'UPRO'];
+  const [one, three] = route === 'qqq' ? ['QQQ', 'TQQQ'] : route === 'tqqq' ? [mixLabel(sw?.frac ?? 1), mixLabel(sw?.frac ?? 1)] : ['VOO', 'UPRO'];
   const L = r ? TRANCHE_LIGHT[r.light] : null;
   const sell = both?.sell ?? null;
   // Modo automático (compra si hay episodio de caída, venta si hay ciclo de codicia, si no en espera); el selector
@@ -353,8 +362,9 @@ function SwitchPanel({ sw, es, fresh }: { sw: SwitchState; es: boolean; fresh: b
   const v = sw.vol != null ? sw.vol * 100 : null, off = sw.cfg.off * 100, on = sw.cfg.on * 100;
   const max = Math.max(60, (v ?? 0) + 5);
   const at = (x: number) => `${Math.min(100, (x / max) * 100)}%`;
-  const state = sw.on ? 'TQQQ' : 'QQQ';
-  const color = sw.on ? TOKENS.favorable : SWITCH_COLOR;
+  const state = mixLabel(sw.frac);
+  const color = mixColor(sw.frac);
+  const half = sw.frac > 0 && sw.frac < 1;
   const recent = sw.events.slice(-4).reverse();
   return (
     <div className={`p-2 rounded-lg border transition-opacity ${fresh ? '' : 'opacity-50'}`} style={{ borderColor: `${SWITCH_COLOR}55`, backgroundColor: `${SWITCH_COLOR}0d` }}>
@@ -366,6 +376,8 @@ function SwitchPanel({ sw, es, fresh }: { sw: SwitchState; es: boolean; fresh: b
       <div className="mt-1 font-mono text-slate-300">
         {es ? 'Volatilidad de 20 días de QQQ' : 'QQQ 20-day volatility'} <b style={{ color: v != null && v > off ? SWITCH_COLOR : undefined }}>{v != null ? `${v.toFixed(1)}%` : '—'}</b> {es ? 'anual' : 'a year'}
         <span className="text-slate-500"> · {es ? `pasa a QQQ arriba de ${off.toFixed(0)}%, regresa a TQQQ debajo de ${on.toFixed(0)}%` : `moves to QQQ above ${off.toFixed(0)}%, back to TQQQ below ${on.toFixed(0)}%`}</span>
+        <div className="text-slate-400">BHT <b style={{ color: sw.bht != null && sw.bht < sw.cfg.cheapBht ? TOKENS.caution : undefined }}>{sw.bht?.toFixed(1) ?? '—'}</b>
+          <span className="text-slate-500"> · {es ? `si el interruptor está apagado y el BHT baja de ${sw.cfg.cheapBht}, queda mitad TQQQ / mitad QQQ hasta que se encienda` : `if the switch is off and the BHT falls below ${sw.cfg.cheapBht}, it stays half TQQQ / half QQQ until it turns on`}</span></div>
       </div>
       {/* Barra: volatilidad de hoy contra la zona de regreso (< on) y de salida (> off). */}
       <div className="relative mt-1.5 h-1.5 rounded-full bg-slate-800" role="img" aria-label={`${v?.toFixed(1) ?? '—'}% / ${off}%`}>
@@ -376,12 +388,16 @@ function SwitchPanel({ sw, es, fresh }: { sw: SwitchState; es: boolean; fresh: b
       {recent.length > 0 && (
         <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[10px] text-slate-400">
           <span className="text-slate-500">{es ? 'Cambios recientes:' : 'Recent switches:'}</span>
-          {recent.map((e) => <span key={e.date}>{e.date} <b style={{ color: e.on ? TOKENS.favorable : SWITCH_COLOR }}>{e.on ? 'QQQ→TQQQ' : 'TQQQ→QQQ'}</b> ({(e.vol * 100).toFixed(0)}%)</span>)}
+          {recent.map((e) => <span key={e.date}>{e.date} <b style={{ color: mixColor(e.frac) }}>→{mixLabel(e.frac)}</b> ({(e.vol * 100).toFixed(0)}%{e.frac > 0 && e.frac < 1 && e.bht != null ? ` · BHT ${e.bht.toFixed(1)}` : ''})</span>)}
         </div>
       )}
+      {/* Excepción con BHT ultra barato: advertencia destacada si está vigente; si no, nota breve. */}
+      <div className={`mt-1.5 rounded-md border px-2 py-1 text-[10px] leading-snug ${half ? 'border-caution-500/50 bg-caution-500/10 text-slate-300' : 'border-slate-700/60 text-slate-500'}`}>
+        <b className="text-caution-300">⚠ {es ? `Excepción BHT < ${sw.cfg.cheapBht}` : `BHT < ${sw.cfg.cheapBht} exception`}{half ? (es ? ' (vigente)' : ' (active)') : ''}:</b> {es ? CHEAP_NOTE.es : CHEAP_NOTE.en}
+      </div>
       <div className="mt-1 text-[10px] text-slate-500 leading-snug">{es
-        ? 'Las escaleras de abajo son las de QQQ (con indicadores propios de TQQQ no mejoran) y operan sobre TQQQ; lo que cambia es este interruptor: con volatilidad alta el 3× pierde más por el arrastre diario. Backtest 1999–2026 (TQQQ sintético antes de 2010): caída máxima −78% → −64% con rendimiento similar; 2010–2026 −70% → −50%. ~1 cambio al año. No es asesoría financiera.'
-        : 'The ladders below are QQQ\'s (TQQQ\'s own indicators do not improve them) and trade TQQQ; what changes is this switch: in high volatility the 3× loses more to daily decay. Backtest 1999–2026 (synthetic TQQQ before 2010): max drawdown −78% → −64% with a similar return; 2010–2026 −70% → −50%. ~1 switch a year. Not financial advice.'}</div>
+        ? 'Las escaleras de abajo son las de QQQ (con indicadores propios de TQQQ no mejoran) y operan sobre TQQQ; lo que cambia es este interruptor: con volatilidad alta el 3× pierde más por el arrastre diario. Backtest 1999–2026 (TQQQ sintético antes de 2010): caída máxima −78% → −64% con rendimiento similar (con la excepción de BHT < 15: −68% y CAGR 36.7% → 37.9%); 2010–2026 −70% → −50%. ~1 cambio al año. No es asesoría financiera.'
+        : 'The ladders below are QQQ\'s (TQQQ\'s own indicators do not improve them) and trade TQQQ; what changes is this switch: in high volatility the 3× loses more to daily decay. Backtest 1999–2026 (synthetic TQQQ before 2010): max drawdown −78% → −64% with a similar return (with the BHT < 15 exception: −68% and CAGR 36.7% → 37.9%); 2010–2026 −70% → −50%. ~1 switch a year. Not financial advice.'}</div>
     </div>
   );
 }

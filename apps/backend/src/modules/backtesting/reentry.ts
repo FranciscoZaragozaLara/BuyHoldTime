@@ -244,10 +244,12 @@ export type SystemSince = {
    *  del interruptor de volatilidad (pctOfPortfolio = parte invertida que se mueve). */
   trades: Array<{ date: string; kind: 'sell' | 'buy' | 'net' | 'switch'; id: string; price: number; bht: number | null; vsBasePct: number; pctOfPortfolio: number; cashPctAfter: number; inst?: string }>;
   /** Con interruptor: días con la parte invertida estacionada en QQQ (fracción del periodo) y estado al final. */
-  switch?: { offPct: number; onToday: boolean; changes: number; /** El primer día ya estaba apagado: entra en QQQ. */ startOn: boolean };
+  /** offPct: % del periodo con algo en QQQ; fracToday / startFrac: parte invertida en TQQQ hoy y al entrar (1, 0.5 o 0). */
+  switch?: { offPct: number; onToday: boolean; fracToday: number; changes: number; startOn: boolean; startFrac: number };
 };
 /** Interruptor de volatilidad para systemSince (tqqq-switch.ts): on[k] = TQQQ; si no, la parte invertida va a park (QQQ). */
-export type SystemSwitch = { on: boolean[]; park: Array<number | null>; parkName: string };
+export type SystemSwitch = { /** Parte invertida en TQQQ por día (1, 0.5 o 0). */ frac: number[]; park: Array<number | null>; parkName: string };
+const mixName = (f: number, one: string, park: string) => (f >= 1 ? one : f <= 0 ? park : `½ ${one} · ½ ${park}`);
 
 /**
  * El sistema real desde una fecha (vista Drawdowns del detalle del BHT): mismas escaleras que la gráfica y Tranches.
@@ -279,9 +281,11 @@ export function systemSince(P: PreparedTranches, date: string, onPx?: (number | 
     return { t, f: Math.min(1, Math.max(0, f)) };
   });
   // Réplica sobre el instrumento aplicado, día a día. Con interruptor, la parte invertida vive en TQQQ (u) o en QQQ (z).
-  let u = 1 / p0, c = 0, last = p0, q = 0, z = 0, lastQ = sw ? (sw.park[i] ?? null) : null, isOn = true, offDays = 0, changes = 0;
-  if (sw && !sw.on[i] && lastQ) { z = 1 / lastQ; u = 0; isOn = false; }
-  const startOn = isOn;
+  // frac = parte invertida en TQQQ (u); el resto en QQQ (z). Cada parte evoluciona sola; se rebalancea al cambiar frac.
+  let u = 1 / p0, c = 0, last = p0, q = 0, z = 0, lastQ = sw ? (sw.park[i] ?? null) : null, frac = 1, offDays = 0, changes = 0;
+  if (sw && lastQ && sw.frac[i] < 1) { frac = sw.frac[i]; u = frac / p0; z = (1 - frac) / lastQ; }
+  const startFrac = frac;
+  const one = (instrument ?? 'tqqq').toUpperCase();
   const inv = () => u * last + (lastQ ? z * lastQ : 0);
   const sysVals: Array<[string, number]> = [], holdVals: Array<[string, number]> = [];
   const trades: SystemSince['trades'] = [];
@@ -295,20 +299,21 @@ export function systemSince(P: PreparedTranches, date: string, onPx?: (number | 
       let amt: number;
       // Ventas: la misma fracción de lo invertido (esté en TQQQ o en QQQ); compras: al instrumento vigente.
       if (t.kind === 'sell') { amt = inv() * f; u -= u * f; z -= z * f; c += amt; }
-      else { amt = c * f; c -= amt; if (isOn || !lastQ) u += amt / last; else z += amt / lastQ; }
-      trades.push({ date: t.date, kind: t.kind, id: t.id, price: isOn || !lastQ ? last : lastQ, bht: bhtOf(k), vsBasePct: (last / p0 - 1) * 100,
-        pctOfPortfolio: V > 0 ? (amt / V) * 100 : 0, cashPctAfter: (c / (inv() + c)) * 100, ...(isOn || !lastQ ? {} : { inst: sw!.parkName }) });
+      else { amt = c * f; c -= amt; if (frac >= 1 || !lastQ) u += amt / last; else { u += (amt * frac) / last; z += (amt * (1 - frac)) / lastQ; } }
+      trades.push({ date: t.date, kind: t.kind, id: t.id, price: frac > 0 || !lastQ ? last : lastQ, bht: bhtOf(k), vsBasePct: (last / p0 - 1) * 100,
+        pctOfPortfolio: V > 0 ? (amt / V) * 100 : 0, cashPctAfter: (c / (inv() + c)) * 100, ...(frac >= 1 || !lastQ ? {} : { inst: mixName(frac, one, sw!.parkName) }) });
     }
     // Interruptor al cierre: mueve toda la parte invertida entre TQQQ y QQQ.
-    if (sw && lastQ && k > i && sw.on[k] !== isOn) {
-      const I = inv(), V = I + c;
-      if (sw.on[k]) { u += (z * lastQ) / last; z = 0; } else { z += (u * last) / lastQ; u = 0; }
-      isOn = sw.on[k]; changes++;
-      trades.push({ date: dates[k], kind: 'switch', id: isOn ? `${sw.parkName}→${(instrument ?? 'tqqq').toUpperCase()}` : `${(instrument ?? 'tqqq').toUpperCase()}→${sw.parkName}`, price: isOn ? last : lastQ,
-        bht: bhtOf(k), vsBasePct: (last / p0 - 1) * 100, pctOfPortfolio: V > 0 ? (I / V) * 100 : 0, cashPctAfter: (c / V) * 100, ...(isOn ? {} : { inst: sw.parkName }) });
+    if (sw && lastQ && k > i && sw.frac[k] !== frac) {
+      const I = inv(), V = I + c, nf = sw.frac[k], moved = Math.abs(nf - frac) * I;
+      const id = `${mixName(frac, one, sw.parkName)}→${mixName(nf, one, sw.parkName)}`;
+      u = (I * nf) / last; z = (I * (1 - nf)) / lastQ; frac = nf; changes++;
+      // pctOfPortfolio = parte de la cartera que cambia de instrumento.
+      trades.push({ date: dates[k], kind: 'switch', id, price: frac > 0 ? last : lastQ, bht: bhtOf(k), vsBasePct: (last / p0 - 1) * 100,
+        pctOfPortfolio: V > 0 ? (moved / V) * 100 : 0, cashPctAfter: (c / V) * 100, ...(frac >= 1 ? {} : { inst: mixName(frac, one, sw.parkName) }) });
     }
     if (ap[k] == null) continue;
-    if (!isOn) offDays++;
+    if (frac < 1) offDays++;
     sysVals.push([dates[k], inv() + c]); holdVals.push([dates[k], last / p0]);
   }
   const V = inv() + c, pl = last / p0;
@@ -317,6 +322,6 @@ export function systemSince(P: PreparedTranches, date: string, onPx?: (number | 
     system: { pct: (V - 1) * 100, maxDd: dd(sysVals), cashPct: (c / V) * 100 },
     hold: { pct: (pl - 1) * 100, maxDd: dd(holdVals) },
     trades,
-    ...(sw ? { switch: { offPct: sysVals.length ? (offDays / sysVals.length) * 100 : 0, onToday: isOn, changes, startOn } } : {}),
+    ...(sw ? { switch: { offPct: sysVals.length ? (offDays / sysVals.length) * 100 : 0, onToday: frac >= 1, fracToday: frac, changes, startOn: startFrac >= 1, startFrac } } : {}),
   };
 }
