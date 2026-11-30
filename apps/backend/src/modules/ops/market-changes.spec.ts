@@ -38,10 +38,10 @@ describe('tarjetas de cambio', () => {
   test('banda: subir a 70+ activa la escalera de venta; bajar de 70 la desactiva por valuación', () => {
     const up = bandChangeCard({ date: '2026-05-18', since: '2026-05-14', from: 3, to: 4 }, { ...base, bht: { ...base.bht, value: 71.2 } });
     expect(up).toMatchObject({ tone: 'band', badge: 'CAMBIO DE BANDA BHT', title: 'Codicia → Codicia extrema' });
-    expect(up.lead).toMatch(/^El BHT lleva 3 cierres en 70 o más \(hoy 71\.2\)/);
+    expect(up.lead).toMatch(/^El BHT lleva 5 cierres en 70 o más \(hoy 71\.2\)/);
     expect(up.lead).toContain('la escalera de venta queda activa');
     const down = bandChangeCard({ date: '2026-06-05', since: '2026-06-03', from: 4, to: 3 }, { ...base, bht: { ...base.bht, value: 68 } });
-    expect(down.lead).toMatch(/^El BHT lleva 3 cierres debajo de 70/);
+    expect(down.lead).toMatch(/^El BHT lleva 5 cierres debajo de 70/);
     expect(down.lead).toContain('V1–V4 no se activan');
     expect(down.facts[1]).toEqual({ label: 'Ahora', value: 'Codicia · 62–69' });
     expect(bandChangeCard({ date: '2026-11-18', since: '2026-11-16', from: 3, to: 2 }, base).lead).toContain('V5 (tendencia rota) sigue posible con BHT ≥ 60');

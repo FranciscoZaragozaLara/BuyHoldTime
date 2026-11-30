@@ -7,7 +7,7 @@ import { isNewNearStreak, t0NearCard, t1NearCard } from './signal-alerts';
 import { ladderEventCard, ladderEventsOn, type NetView, type SellView } from './ladder-events';
 import { cardBase, type CardBase, type NetSummary, type SellSummary, type SmaView, type StrategyView } from './card-context';
 import { renderEmailHtml, renderTelegram, renderText, subjectOf, type AlertCard } from './alert-card';
-import { bandChangeCard, confirmedChangeOn, regimeChangeCard, switchCard } from './market-changes';
+import { bandChangeCard, CONFIRM, confirmedChangeOn, regimeChangeCard, switchCard } from './market-changes';
 import type { SwitchState } from '../backtesting/tqqq-switch';
 import { bhtBandIndex } from './card-context';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -35,7 +35,7 @@ type DayResult = { half?: TranchesResult | null; sell?: SellView & SellSummary &
  *     por acción y ruta;
  *   · «capitulación cercana» (TRANCHE_CFG.t0Near): 15:45 ET con cotizaciones en vivo y 23:30 ET con los cierres;
  *   · «cerca de T1» (TRANCHE_CFG.t1Near): 23:30 ET;
- *   · cambio de régimen del S&P 500 y de banda del BHT (market-changes.ts), sostenidos 3 cierres, y del interruptor de
+ *   · cambio de régimen del S&P 500 (sostenido 3 cierres) y de banda del BHT (5 cierres) (market-changes.ts), y del interruptor de
  *     volatilidad de la estrategia TQQQ (tqqq-switch.ts): 23:30 ET, un mensaje por cambio (no por ruta).
  * A las 08:00 ET (martes a sábado) se revisa otra vez el día hábil anterior por si sus datos llegaron después de las
  * 23:30. Los avisos cercanos no compran: un mensaje por racha y ruta. SIGNAL_ALERTS=off los apaga. Lo ya avisado se
@@ -104,8 +104,8 @@ export class SignalAlertsService {
    *  la estrategia TQQQ (un mensaje cada uno, con la tarjeta de QQQ). */
   async marketChanges(date: string): Promise<string[]> {
     const s = await this.bt.getBhtTrendSeries();
-    const regime = confirmedChangeOn(s.dates, s.trend, date);
-    const band = confirmedChangeOn(s.dates, s.bht.map(bhtBandIndex), date);
+    const regime = confirmedChangeOn(s.dates, s.trend, date, CONFIRM.regime);
+    const band = confirmedChangeOn(s.dates, s.bht.map(bhtBandIndex), date, CONFIRM.band);
     // Interruptor de volatilidad de la estrategia TQQQ: cambio ese día.
     const swState = ((await this.bt.getBhtTranches(date, 'tqqq', 'half')) as { tqqqSwitch?: SwitchState }).tqqqSwitch;
     const sw = swState?.since === date ? swState.events[swState.events.length - 1] : null;

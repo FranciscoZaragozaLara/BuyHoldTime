@@ -1,12 +1,14 @@
 // Avisos de cambio de contexto (funciones puras; signal-alerts.service.ts los revisa a diario): el régimen tendencial
 // del S&P 500 (tendencia alcista, corrección, rebote, tendencia bajista) y la banda del BHT del sitio. No compran ni
 // venden: cambian el contexto con que se leen las escaleras. Para no avisar cada vez que el precio o el BHT rozan un
-// borde, el nuevo estado debe sostenerse CONFIRM_DAYS cierres seguidos (como los 3 cierres de V5 contra la SMA 200).
+// borde, el nuevo estado debe sostenerse varios cierres seguidos (CONFIRM): el régimen 3 (como los 3 cierres de V5 contra la
+// SMA 200; 2026: 9 avisos) y la banda 5, porque el BHT oscila mucho alrededor de 62 (2026: 16 avisos con 3 cierres, 8 con 5).
 import { fmtDate, money, type AlertCard } from './alert-card';
 import type { SwitchEvent } from '../backtesting/tqqq-switch';
 import { BHT_BAND_NAMES, BHT_BAND_RANGES, trendName, trendRuleOf, type CardBase } from './card-context';
 
-export const CONFIRM_DAYS = 3;
+export const CONFIRM = { regime: 3, band: 5 };
+export const CONFIRM_DAYS = CONFIRM.regime;
 /** since: primer cierre en el nuevo estado; date: cierre en que se confirmó. */
 export type StateChange<T> = { date: string; since: string; from: T; to: T };
 
@@ -82,9 +84,9 @@ export function regimeChangeCard(ch: StateChange<string>, b: CardBase): AlertCar
     ...common(b), tone: 'regime', badge: 'CAMBIO DE RÉGIMEN', title: `${from} → ${to}`,
     // La lectura va en el texto principal; la general del régimen la repetiría.
     bht: { ...b.bht, trendRead: null },
-    lead: `El S&P 500 lleva ${CONFIRM_DAYS} cierres seguidos ${trendRuleOf(ch.to) ?? ''}: pasó de ${from.toLowerCase()} a ${to.toLowerCase()}. ${regimeMeaning(ch.from, ch.to, b.ctx.one)} No es una orden de compra ni de venta: cambia el contexto con que se leen las escaleras.`,
+    lead: `El S&P 500 lleva ${CONFIRM.regime} cierres seguidos ${trendRuleOf(ch.to) ?? ''}: pasó de ${from.toLowerCase()} a ${to.toLowerCase()}. ${regimeMeaning(ch.from, ch.to, b.ctx.one)} No es una orden de compra ni de venta: cambia el contexto con que se leen las escaleras.`,
     facts: [{ label: 'Antes', value: from }, { label: 'Ahora', value: to }, { label: 'Primer cierre', value: fmtDate(ch.since) }],
-    rule: `Régimen del S&P 500 por su cierre contra la SMA 50 y la SMA 200: tendencia alcista arriba de las dos; corrección abajo de la 50 y arriba de la 200; rebote arriba de la 50 y abajo de la 200; tendencia bajista abajo de las dos. Se avisa cuando el nuevo régimen se sostiene ${CONFIRM_DAYS} cierres seguidos.`,
+    rule: `Régimen del S&P 500 por su cierre contra la SMA 50 y la SMA 200: tendencia alcista arriba de las dos; corrección abajo de la 50 y arriba de la 200; rebote arriba de la 50 y abajo de la 200; tendencia bajista abajo de las dos. Se avisa cuando el nuevo régimen se sostiene ${CONFIRM.regime} cierres seguidos.`,
   };
 }
 
@@ -93,9 +95,9 @@ export function bandChangeCard(ch: StateChange<number>, b: CardBase): AlertCard 
   const v = b.bht.value;
   return {
     ...common(b), tone: 'band', badge: 'CAMBIO DE BANDA BHT', title: `${from.split(' (')[0]} → ${to.split(' (')[0]}`, bht: b.bht,
-    lead: `El BHT lleva ${CONFIRM_DAYS} cierres ${ch.to > ch.from ? `en ${BAND_LO[ch.to]} o más` : `debajo de ${BAND_LO[ch.to + 1]}`}${v != null ? ` (hoy ${v.toFixed(1)})` : ''}: pasó de ${from.toLowerCase()} a ${to.toLowerCase()}. ${bandMeaning(ch.from, ch.to)} No es una orden de compra ni de venta.`,
+    lead: `El BHT lleva ${CONFIRM.band} cierres ${ch.to > ch.from ? `en ${BAND_LO[ch.to]} o más` : `debajo de ${BAND_LO[ch.to + 1]}`}${v != null ? ` (hoy ${v.toFixed(1)})` : ''}: pasó de ${from.toLowerCase()} a ${to.toLowerCase()}. ${bandMeaning(ch.from, ch.to)} No es una orden de compra ni de venta.`,
     facts: [{ label: 'Antes', value: `${from.split(' (')[0]} · ${BHT_BAND_RANGES[ch.from]}` }, { label: 'Ahora', value: `${to.split(' (')[0]} · ${BHT_BAND_RANGES[ch.to]}` }, { label: 'Primer cierre', value: fmtDate(ch.since) }],
-    rule: `Bandas del BHT del sitio: menos de 40 miedo extremo, 40–49 miedo, 50–61 neutral, 62–69 codicia y 70 o más codicia extrema. Se avisa cuando el BHT se sostiene ${CONFIRM_DAYS} cierres seguidos en la nueva banda.`,
+    rule: `Bandas del BHT del sitio: menos de 40 miedo extremo, 40–49 miedo, 50–61 neutral, 62–69 codicia y 70 o más codicia extrema. Se avisa cuando el BHT se sostiene ${CONFIRM.band} cierres seguidos en la nueva banda.`,
   };
 }
 
