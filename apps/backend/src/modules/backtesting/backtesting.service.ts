@@ -9,7 +9,8 @@ import { toShillerApiRow } from './shiller-daily';
 import { monthlyPartsFromDaily } from './bht-forward';
 import { computeBhtStrategy, type Instrument as StrategyInstrument, type SampleWindow, type StrategySeries } from './bht-strategy';
 import { computeBhtDrawdowns } from './bht-drawdowns';
-import { NET_RULE, computeReentry, simulateReentry, systemSince } from './reentry';
+import { NET_RULE, computeReentry, simulateReentry, systemSince, type SystemSwitch } from './reentry';
+import { switchStateAt, volSwitch, type SwitchDay } from './tqqq-switch';
 import { dayQuote } from './day-quotes';
 import { computeSellTranches, computeTranches, loadTrancheSeries, prepareTranches, t1NearStreaks, type PreparedTranches, type SectorRule, type SellEvent, type BuyEvent, type T1NearEvent, type TrancheRoute, type TrancheSeries, type TranchesResult } from './tranches';
 import { liveTrend } from './trend-regime';
@@ -891,7 +892,26 @@ export class BacktestingService {
     let net = this.strategyCache.get(nk);
     if (!net) { net = computeReentry(P, date); if (net) this.strategyCache.set(nk, net); }
     out.net = net ?? null;
+    // Ruta TQQQ: mismas escaleras (señales de QQQ) + estado del interruptor de volatilidad.
+    if (instrument === 'tqqq') {
+      let D = -1;
+      for (let k = P.s.dates.length - 1; k >= 0; k--) if (P.s.dates[k] <= date) { D = k; break; }
+      if (D >= 0) out.tqqqSwitch = switchStateAt(P.s.dates, P.qqq, this.switchDays(P), D);
+    }
     return out.half === null && out.extraVote === null ? { error: 'not found' } : out;
+  }
+
+  /** Interruptor de volatilidad de TQQQ por día (sobre QQQ de la ruta), en caché con la serie preparada. */
+  private switchDays(P: PreparedTranches): SwitchDay[] {
+    const ck = 'tr:switch:qqq';
+    const hit = this.strategyCache.get<{ P: PreparedTranches; days: SwitchDay[] }>(ck);
+    if (hit && hit.P === P) return hit.days;
+    const days = volSwitch(P.qqq);
+    this.strategyCache.set(ck, { P, days });
+    return days;
+  }
+  private tqqqSwitch(P: PreparedTranches): SystemSwitch {
+    return { on: this.switchDays(P).map((d) => d.on), park: P.qqq, parkName: 'QQQ' };
   }
 
   /** Compras (T0–T4) y ventas (V1–V5) de los tranches en una pasada cada una, para la gráfica de /indicators. */
@@ -940,7 +960,11 @@ export class BacktestingService {
     // TQQQ: mismas operaciones (fechas, reglas y fracciones de la ruta QQQ) aplicadas al precio real de TQQQ.
     try {
       const P = await this.trancheSeries(inst === 'spx' ? 'voo' : 'qqq');
-      r.system = inst === 'tqqq' ? (P.s.tqqq ? systemSince(P, date, P.s.tqqq, 'tqqq') : null) : systemSince(P, date);
+      if (inst === 'tqqq') {
+        // Estrategia TQQQ: señales de QQQ + interruptor de volatilidad (tqqq-switch.ts); también sin él, para comparar.
+        r.system = P.s.tqqq ? systemSince(P, date, P.s.tqqq, 'tqqq', undefined, this.tqqqSwitch(P)) : null;
+        (r as any).systemNoSwitch = P.s.tqqq ? systemSince(P, date, P.s.tqqq, 'tqqq') : null;
+      } else r.system = systemSince(P, date);
     } catch { r.system = null; }
     this.strategyCache.set(key, r);
     return r;

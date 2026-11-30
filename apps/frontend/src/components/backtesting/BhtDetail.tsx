@@ -171,7 +171,7 @@ function PulseBadge({ color, title, children }: { color: string; title?: string;
 /** Fecha del encabezado del popover: día de la semana, día, mes y año (p. ej. «jue 21 abr 2022»). */
 const fmtDay = (d: string, loc: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(loc === 'es' ? 'es-MX' : 'en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-export function BhtDetailPopover({ hover, detail: detailIn, onLeave, onHold, liveValue, onClose, nav, trancheRoute, initialView = 'strategy' }: { hover: { d: string; x: number; y: number }; detail: any; forward?: any; onLeave?: () => void; onHold?: () => void; liveValue?: number | null; onClose?: () => void; nav?: BhtPinNav | null; trancheRoute?: 'voo' | 'qqq'; /** vista con la que abre (por defecto Estrategia) */ initialView?: PopView }) {
+export function BhtDetailPopover({ hover, detail: detailIn, onLeave, onHold, liveValue, onClose, nav, trancheRoute, trancheInitialRoute, initialView = 'strategy' }: { hover: { d: string; x: number; y: number }; detail: any; forward?: any; onLeave?: () => void; onHold?: () => void; liveValue?: number | null; onClose?: () => void; nav?: BhtPinNav | null; trancheRoute?: 'voo' | 'qqq'; /** Ruta con la que abre la tabla de Tranches (la gráfica de TQQQ abre la estrategia TQQQ). */ trancheInitialRoute?: 'voo' | 'qqq' | 'tqqq'; /** vista con la que abre (por defecto Estrategia) */ initialView?: PopView }) {
   const ti = useTranslations('Backtesting.indicators');
   const loc = useLocale();
   const missing = !!detailIn?.missing;
@@ -401,7 +401,7 @@ export function BhtDetailPopover({ hover, detail: detailIn, onLeave, onHold, liv
         </>
       )}
       {view === 'tranches' ? (
-        <BhtTranchesView key={trancheRoute ?? "qqq"} date={hover.d} locale={loc} initialRoute={trancheRoute} chartRoute={trancheRoute} />
+        <BhtTranchesView key={trancheInitialRoute ?? trancheRoute ?? "qqq"} date={hover.d} locale={loc} initialRoute={trancheInitialRoute ?? trancheRoute} chartRoute={trancheRoute} />
       ) : view === 'drawdowns' ? (
         <BhtDrawdownsView date={hover.d} locale={loc} />
       ) : view === 'strategy' ? (

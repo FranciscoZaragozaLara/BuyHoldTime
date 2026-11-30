@@ -756,6 +756,7 @@ export const MarketValueIndicatorClient: React.FC<MarketValueIndicatorClientProp
               onClose={bhtPin.close}
               nav={pinNav}
               trancheRoute={instrument === 'spx' ? 'voo' : 'qqq'}
+              trancheInitialRoute={instrument === 'tqqq' ? 'tqqq' : undefined}
             />
           )}
         </div>

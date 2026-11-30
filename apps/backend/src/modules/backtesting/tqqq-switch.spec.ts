@@ -1,0 +1,41 @@
+import { switchStateAt, volSwitch, TQQQ_SWITCH_CFG } from './tqqq-switch';
+import { systemSince } from './reentry';
+
+/** Precio con rendimientos diarios alternos ±a (volatilidad anual ≈ a·√252). */
+const path = (n: number, a: (k: number) => number) => { const p = [100]; for (let k = 1; k < n; k++) p.push(p[k - 1] * (1 + (k % 2 ? 1 : -1) * a(k))); return p; };
+
+describe('interruptor de volatilidad de TQQQ', () => {
+  test('sale arriba de 30%, vuelve debajo de 25% (histéresis)', () => {
+    // 0–59 calmo (~8%), 60–99 agitado (~38%), 100–159 intermedio (~27%), 160+ calmo.
+    const a = (k: number) => (k < 60 ? 0.005 : k < 100 ? 0.024 : k < 160 ? 0.017 : 0.005);
+    const px = path(220, a), d = volSwitch(px);
+    expect(d[19].vol).toBeNull();
+    expect(d[50].on).toBe(true);
+    const off = d.findIndex((x) => !x.on);
+    expect(off).toBeGreaterThan(60); expect(off).toBeLessThan(75);
+    expect(d[130].on).toBe(false); // ~27%: entre 25 y 30, sigue fuera
+    const back = d.findIndex((x, k) => k > off && x.on);
+    expect(back).toBeGreaterThan(160);
+    const dates = px.map((_, k) => `2020-01-${String(k).padStart(3, '0')}`);
+    const st = switchStateAt(dates, px, d, 219);
+    expect(st.events.map((e) => e.on)).toEqual([false, true]);
+    expect(st).toMatchObject({ on: true, since: dates[back], cfg: TQQQ_SWITCH_CFG });
+  });
+
+  test('systemSince con interruptor: la parte invertida pasa a QQQ y regresa', () => {
+    const n = 300, dates = Array.from({ length: n }, (_, k) => new Date(Date.UTC(2015, 0, 1 + k)).toISOString().slice(0, 10));
+    const qqq = dates.map((_, k) => 100 * 1.001 ** k), tq = dates.map((_, k) => 50 * 1.003 ** k);
+    const P: any = { route: 'qqq', s: { dates, bht: dates.map(() => 50), cape: dates.map(() => null), capeMedian20: dates.map(() => null) }, px: qqq, qqq,
+      spMax: qqq, qMax: qqq, lastDiv: dates.map(() => -1), oas: dates.map(() => null), oasMin252: dates.map(() => null), oasMax252: dates.map(() => null), oasMax63: dates.map(() => null),
+      credDiv: dates.map(() => false), e50: qqq, e200: qqq, slope: qqq, curv: qqq, lower: qqq, spx: qqq, vix: qqq, vix3m: qqq, oasSma20: qqq, vixMax10: qqq, vixMax20: qqq, vixSma20: qqq };
+    // Sin escaleras: apagado del día 100 al 200.
+    const on = dates.map((_, k) => k < 100 || k >= 200);
+    const r = systemSince(P, '2015-01-01', tq, 'tqqq', undefined, { on, park: qqq, parkName: 'QQQ' });
+    expect(r).not.toBeNull();
+    if (!r) return;
+    expect(r.trades.filter((t) => t.kind === 'switch').map((t) => t.id)).toEqual(['TQQQ→QQQ', 'QQQ→TQQQ']);
+    // Del día 100 al 199 rinde QQQ (+0.1% diario) en lugar de TQQQ (+0.3%).
+    expect(r.system.pct / 100 + 1).toBeCloseTo((tq[99] / tq[0]) * (qqq[199] / qqq[99]) * (tq[n - 1] / tq[199]), 6);
+    expect(r.switch).toMatchObject({ onToday: true, changes: 2 });
+  });
+});

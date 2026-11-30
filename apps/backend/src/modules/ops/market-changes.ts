@@ -2,7 +2,8 @@
 // del S&P 500 (tendencia alcista, corrección, rebote, tendencia bajista) y la banda del BHT del sitio. No compran ni
 // venden: cambian el contexto con que se leen las escaleras. Para no avisar cada vez que el precio o el BHT rozan un
 // borde, el nuevo estado debe sostenerse CONFIRM_DAYS cierres seguidos (como los 3 cierres de V5 contra la SMA 200).
-import { fmtDate, type AlertCard } from './alert-card';
+import { fmtDate, money, type AlertCard } from './alert-card';
+import type { SwitchEvent } from '../backtesting/tqqq-switch';
 import { BHT_BAND_NAMES, BHT_BAND_RANGES, trendName, trendRuleOf, type CardBase } from './card-context';
 
 export const CONFIRM_DAYS = 3;
@@ -95,5 +96,19 @@ export function bandChangeCard(ch: StateChange<number>, b: CardBase): AlertCard 
     lead: `El BHT lleva ${CONFIRM_DAYS} cierres ${ch.to > ch.from ? `en ${BAND_LO[ch.to]} o más` : `debajo de ${BAND_LO[ch.to + 1]}`}${v != null ? ` (hoy ${v.toFixed(1)})` : ''}: pasó de ${from.toLowerCase()} a ${to.toLowerCase()}. ${bandMeaning(ch.from, ch.to)} No es una orden de compra ni de venta.`,
     facts: [{ label: 'Antes', value: `${from.split(' (')[0]} · ${BHT_BAND_RANGES[ch.from]}` }, { label: 'Ahora', value: `${to.split(' (')[0]} · ${BHT_BAND_RANGES[ch.to]}` }, { label: 'Primer cierre', value: fmtDate(ch.since) }],
     rule: `Bandas del BHT del sitio: menos de 40 miedo extremo, 40–49 miedo, 50–61 neutral, 62–69 codicia y 70 o más codicia extrema. Se avisa cuando el BHT se sostiene ${CONFIRM_DAYS} cierres seguidos en la nueva banda.`,
+  };
+}
+
+/** Cambio del interruptor de volatilidad de la estrategia TQQQ (backtesting/tqqq-switch.ts). */
+export function switchCard(ev: SwitchEvent, cfg: { off: number; on: number }, b: CardBase): AlertCard {
+  const v = `${(ev.vol * 100).toFixed(1)}%`, off = `${Math.round(cfg.off * 100)}%`, on = `${Math.round(cfg.on * 100)}%`;
+  return {
+    ...common(b), route: 'Estrategia TQQQ (señales de QQQ)', tone: 'switch', badge: 'TQQQ · INTERRUPTOR DE VOLATILIDAD', bht: b.bht,
+    title: ev.on ? 'De QQQ de regreso a TQQQ' : 'De TQQQ a QQQ',
+    lead: ev.on
+      ? `La volatilidad de 20 días de QQQ bajó a ${v} anual (menos de ${on}): la estrategia TQQQ regresa la parte invertida de QQQ a TQQQ. Las escaleras de compra y venta siguen igual.`
+      : `La volatilidad de 20 días de QQQ subió a ${v} anual (más de ${off}): la estrategia TQQQ pasa la parte invertida de TQQQ a QQQ hasta que baje de ${on}. Con volatilidad alta el 3× pierde más por el arrastre diario. Las escaleras de compra y venta siguen igual.`,
+    facts: [{ label: 'Volatilidad 20 días QQQ', value: v }, { label: 'Parte invertida en', value: ev.on ? 'TQQQ' : 'QQQ' }, { label: 'Precio QQQ', value: money(ev.qqq) }],
+    rule: `Estrategia TQQQ: escaleras con las señales de QQQ; la parte invertida está en TQQQ salvo cuando la volatilidad de 20 días de QQQ supera ${off} anual (regresa debajo de ${on}). Backtest 1999–2026 (TQQQ sintético antes de 2010): caída máxima −78% → −64% con rendimiento similar; ~1 cambio al año.`,
   };
 }

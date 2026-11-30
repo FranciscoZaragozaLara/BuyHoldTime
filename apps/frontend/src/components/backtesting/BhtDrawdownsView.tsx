@@ -24,13 +24,21 @@ type Result = {
   };
   hold: { pct: number | null; maxDd: MaxDd | null };
   /** Sistema real desde la fecha (escaleras V1–V5, T0–T4 y red; las mismas de la gráfica y de Tranches). */
-  system?: {
-    route: 'voo' | 'qqq'; instrument?: string; from: string; today: string; basePrice?: number; baseBht?: number | null;
-    system: { pct: number; maxDd: MaxDd; cashPct: number };
-    hold: { pct: number; maxDd: MaxDd };
-    trades: Array<{ date: string; kind: 'sell' | 'buy' | 'net'; id: string; price: number; bht?: number | null; vsBasePct: number; pctOfPortfolio: number; cashPctAfter: number }>;
-  } | null;
+  system?: SystemRun | null;
+  /** TQQQ: el mismo sistema sin el interruptor de volatilidad, para comparar. */
+  systemNoSwitch?: SystemRun | null;
 };
+type SystemRun = {
+  route: 'voo' | 'qqq'; instrument?: string; from: string; today: string; basePrice?: number; baseBht?: number | null;
+  system: { pct: number; maxDd: MaxDd; cashPct: number };
+  hold: { pct: number; maxDd: MaxDd };
+  /** kind 'switch' = cambio del interruptor de volatilidad de TQQQ; inst = instrumento operado si no es el de la fila (QQQ). */
+  trades: Array<{ date: string; kind: 'sell' | 'buy' | 'net' | 'switch'; id: string; price: number; bht?: number | null; vsBasePct: number; pctOfPortfolio: number; cashPctAfter: number; inst?: string }>;
+  /** Con interruptor: % del periodo con la parte invertida en QQQ, estado de hoy y número de cambios. */
+  switch?: { offPct: number; onToday: boolean; changes: number; startOn?: boolean };
+};
+/** Color del interruptor de volatilidad (igual que su aviso). */
+const SWITCH_COLOR = '#d946ef';
 
 const cache = new Map<string, Promise<Result | null>>();
 function fetchDrawdowns(date: string, inst: Instrument) {
@@ -59,7 +67,7 @@ const T = {
     entry: 'Entrada', entryNote: 'compra inicial · 100% invertido',
     ddTitleCol: 'Caída del pico al valle', ddTitle: 'Episodios de caída desde la fecha', ddNote: 'Cada caída de {min}% o más desde un pico hasta su valle; termina al recuperar ese pico, así que no se traslapan. «vs compra» = cambio contra el precio de entrada; «Caída» = del pico al valle.', recovered: 'Recuperó', ongoing: 'en curso', months: 'm', noEpisodes: 'Sin caídas de {min}% o más desde esta fecha.', epNum: '#',
     peak: 'Pico', trough: 'Valle', dd: 'Caída', vsBase: 'vs compra', base: 'Compra',
-    trTitle: 'Sistema BuyHoldTime desde esta fecha', trRules: 'Parte 100% invertido. Mismas escaleras que la gráfica y la pestaña Tranches: vende con V1–V5 y recompra con T0–T4 y la red de seguridad (R). Sin comisiones ni intereses del efectivo.', trTqqq: 'En TQQQ las escaleras deciden con QQQ: mismas fechas y mismas fracciones (cada venta vende la misma parte de lo invertido y cada compra usa la misma parte del efectivo), aplicadas al precio real de TQQQ.', sigQqq: 'señales de QQQ', noTqqq: 'TQQQ cotiza desde el 11-feb-2010: elige una fecha posterior para simular el sistema en TQQQ.', sysName: 'Sistema', holdName: 'Hold', pctPort: '% cartera', cashAfter: 'Efectivo después', cashToday: 'Efectivo hoy', cagr: 'CAGR', cagrTitle: 'Rendimiento anual compuesto (solo con 1 año o más)', short: '< 1 año', yrs: 'años', pp: 'pp', route: 'ruta',
+    trTitle: 'Sistema BuyHoldTime desde esta fecha', trRules: 'Parte 100% invertido. Mismas escaleras que la gráfica y la pestaña Tranches: vende con V1–V5 y recompra con T0–T4 y la red de seguridad (R). Sin comisiones ni intereses del efectivo.', trTqqq: 'Estrategia TQQQ: las escaleras deciden con QQQ (mismas fechas y fracciones; con indicadores propios de TQQQ no mejoran) y se agrega un interruptor de volatilidad: cuando la volatilidad de 20 días de QQQ supera 30% anual, la parte invertida pasa de TQQQ a QQQ, y regresa cuando baja de 25% (el 3× pierde más con volatilidad alta). Backtest 1999–2026 (TQQQ sintético antes de 2010): caída máxima −78% → −64% con rendimiento similar; ~1 cambio al año.', sigQqq: 'señales de QQQ + interruptor de volatilidad', switchOp: 'Interruptor', startQqq: 'el interruptor estaba apagado: entra en QQQ', noSwitch: 'Sistema sin interruptor', inQqq: 'en QQQ', offPct: 'del periodo en QQQ', changes: 'cambios', nowIn: 'hoy en', noTqqq: 'TQQQ cotiza desde el 11-feb-2010: elige una fecha posterior para simular el sistema en TQQQ.', sysName: 'Sistema', holdName: 'Hold', pctPort: '% cartera', cashAfter: 'Efectivo después', cashToday: 'Efectivo hoy', cagr: 'CAGR', cagrTitle: 'Rendimiento anual compuesto (solo con 1 año o más)', short: '< 1 año', yrs: 'años', pp: 'pp', route: 'ruta',
     op: 'Operación', sell: 'Venta', buy: 'Compra', level: 'Nivel', date: 'Fecha', bht: 'BHT', bhtTitle: 'BHT del día anterior → BHT del día de la operación', price: 'Precio', invested: 'Invertido',
     none: 'Sin operaciones desde esta fecha: sigue 100% invertido.',
     vsHold: 'Sistema vs Hold',
@@ -71,7 +79,7 @@ const T = {
     entry: 'Entry', entryNote: 'initial buy · 100% invested',
     ddTitleCol: 'Drop from peak to trough', ddTitle: 'Drawdown episodes since the date', ddNote: 'Every drop of {min}% or more from a peak to its trough; it ends when that peak is regained, so they do not overlap. “vs buy” = change against the entry price; “Drawdown” = peak to trough.', recovered: 'Recovered', ongoing: 'ongoing', months: 'mo', noEpisodes: 'No drops of {min}% or more since this date.', epNum: '#',
     peak: 'Peak', trough: 'Trough', dd: 'Drawdown', vsBase: 'vs buy', base: 'Buy',
-    trTitle: 'BuyHoldTime system since this date', trRules: 'Starts 100% invested. Same ladders as the chart and the Tranches tab: sells with V1–V5 and buys back with T0–T4 and the safety net (R). No fees, cash earns nothing.', trTqqq: 'On TQQQ the ladders decide with QQQ: same dates and same fractions (each sale sells the same share of the invested part and each buy uses the same share of cash), applied to the real TQQQ price.', sigQqq: 'QQQ signals', noTqqq: 'TQQQ trades since 11-Feb-2010: pick a later date to simulate the system on TQQQ.', sysName: 'System', holdName: 'Hold', pctPort: '% portfolio', cashAfter: 'Cash after', cashToday: 'Cash today', cagr: 'CAGR', cagrTitle: 'Compound annual return (only with 1 year or more)', short: '< 1 year', yrs: 'years', pp: 'pp', route: 'route',
+    trTitle: 'BuyHoldTime system since this date', trRules: 'Starts 100% invested. Same ladders as the chart and the Tranches tab: sells with V1–V5 and buys back with T0–T4 and the safety net (R). No fees, cash earns nothing.', trTqqq: 'TQQQ strategy: the ladders decide with QQQ (same dates and fractions; TQQQ\'s own indicators do not improve them) plus a volatility switch: when QQQ\'s 20-day volatility rises above 30% a year, the invested part moves from TQQQ to QQQ, and returns when it falls below 25% (the 3× loses more in high volatility). Backtest 1999–2026 (synthetic TQQQ before 2010): max drawdown −78% → −64% with a similar return; ~1 switch a year.', sigQqq: 'QQQ signals + volatility switch', switchOp: 'Switch', startQqq: 'the switch was off: it enters QQQ', noSwitch: 'System without switch', inQqq: 'in QQQ', offPct: 'of the period in QQQ', changes: 'switches', nowIn: 'today in', noTqqq: 'TQQQ trades since 11-Feb-2010: pick a later date to simulate the system on TQQQ.', sysName: 'System', holdName: 'Hold', pctPort: '% portfolio', cashAfter: 'Cash after', cashToday: 'Cash today', cagr: 'CAGR', cagrTitle: 'Compound annual return (only with 1 year or more)', short: '< 1 year', yrs: 'years', pp: 'pp', route: 'route',
     op: 'Trade', sell: 'Sell', buy: 'Buy', level: 'Level', date: 'Date', bht: 'BHT', bhtTitle: 'BHT the day before → BHT on the trade day', price: 'Price', invested: 'Invested',
     none: 'No trades since this date: still 100% invested.',
     vsHold: 'System vs Hold',
@@ -98,6 +106,7 @@ export default function BhtDrawdownsView({ date, locale }: { date: string; local
   // Color de cada operación igual que su marca en la gráfica.
   const tradeColor = (kind: string, id: string) => {
     if (kind === 'sell') return id.endsWith('·C') ? TOKENS.risk : SELL_COLOR[id.slice(0, 2) as keyof typeof SELL_COLOR] ?? TOKENS.elevated;
+    if (kind === 'switch') return SWITCH_COLOR;
     if (kind === 'buy') return BUY_STYLE[id.slice(0, 2) as keyof typeof BUY_STYLE]?.color ?? TOKENS.favorable;
     return NET_COLOR[id.split('·')[1] ?? ''] ?? TOKENS.favorable;
   };
@@ -224,16 +233,18 @@ export default function BhtDrawdownsView({ date, locale }: { date: string; local
                             {bhtCell(sy.baseBht)}
                             <td className="text-right text-slate-100">{money(sy.basePrice)}</td>
                             <td className="text-right text-slate-400">{pctTxt(0)}</td>
-                            <td className="text-right text-slate-300">100%</td>
+                            <td className="text-right text-slate-300">100%{sy.switch?.startOn === false && <span className="text-[10px]" style={{ color: SWITCH_COLOR }}> · {t.startQqq}</span>}</td>
                             <td className="text-right text-slate-400">0%</td>
                           </tr>
                         )}
                         {sy.trades.map((tr, k) => (
                           <tr key={k} className="border-b border-slate-800/60">
-                            <td className="py-[1px] font-semibold"><span className={tr.kind === 'sell' ? 'text-elevated-300' : 'text-favorable-300'}>{tr.kind === 'sell' ? t.sell : t.buy}</span> <b style={{ color: tradeColor(tr.kind, tr.id) }}>{tr.id.split('·')[0]}{tr.id.endsWith('·C') ? '·C' : tr.id.endsWith('·r') ? '·r' : ''}</b></td>
+                            <td className="py-[1px] font-semibold">{tr.kind === 'switch'
+                              ? <><span style={{ color: SWITCH_COLOR }}>{t.switchOp}</span> <b style={{ color: SWITCH_COLOR }}>{tr.id}</b></>
+                              : <><span className={tr.kind === 'sell' ? 'text-elevated-300' : 'text-favorable-300'}>{tr.kind === 'sell' ? t.sell : t.buy}</span> <b style={{ color: tradeColor(tr.kind, tr.id) }}>{tr.id.split('·')[0]}{tr.id.endsWith('·C') ? '·C' : tr.id.endsWith('·r') ? '·r' : ''}</b>{tr.inst && <span className="text-slate-500 font-normal"> {t.inQqq}</span>}</>}</td>
                             <td className="text-right text-slate-300">{tr.date}</td>
                             {bhtCell(tr.bht)}
-                            <td className="text-right text-slate-100">{money(tr.price)}</td>
+                            <td className="text-right text-slate-100">{money(tr.price)}{tr.inst && <span className="text-slate-500"> {tr.inst}</span>}</td>
                             <td className={`text-right ${pctCls(tr.vsBasePct)}`}>{pctTxt(tr.vsBasePct)}</td>
                             <td className="text-right text-slate-300">{tr.pctOfPortfolio.toFixed(0)}%</td>
                             <td className="text-right text-slate-400">{tr.cashPctAfter.toFixed(0)}%</td>
@@ -261,8 +272,20 @@ export default function BhtDrawdownsView({ date, locale }: { date: string; local
                       <td className="text-right">{ddCell(sy.hold.maxDd)}</td>
                       <td className="text-right text-slate-400">0%</td>
                     </tr>
+                    {r.systemNoSwitch && (() => {
+                      const ns = r.systemNoSwitch;
+                      return (
+                        <tr className="border-b border-slate-800/60">
+                          <td className="py-[1px] text-slate-400">{t.noSwitch}</td>
+                          <td className={`text-right ${pctCls(ns.system.pct)}`}>{pctTxt(ns.system.pct)}</td>
+                          {cagrCell(cagrFromTotal(ns.system.pct, yrs))}
+                          <td className="text-right">{ddCell(ns.system.maxDd)}</td>
+                          <td className="text-right text-slate-400">{ns.system.cashPct.toFixed(0)}%</td>
+                        </tr>
+                      );
+                    })()}
                     <tr className="border-b border-slate-800/60">
-                      <td className="py-[1px] text-slate-300">{t.sysName}</td>
+                      <td className="py-[1px] text-slate-300">{t.sysName}{sy.switch && <span className="text-slate-500"> · {t.nowIn} <b style={{ color: SWITCH_COLOR }}>{sy.switch.onToday ? 'TQQQ' : 'QQQ'}</b> · {sy.switch.offPct.toFixed(0)}% {t.offPct} · {sy.switch.changes} {t.changes}</span>}</td>
                       <td className={`text-right font-bold ${pctCls(sy.system.pct)}`}>{pctTxt(sy.system.pct)}</td>
                       {cagrCell(cS)}
                       <td className="text-right">{ddCell(sy.system.maxDd)}</td>

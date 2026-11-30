@@ -1,4 +1,4 @@
-import { bandChangeCard, confirmedChangeOn, regimeChangeCard } from './market-changes';
+import { bandChangeCard, confirmedChangeOn, regimeChangeCard, switchCard } from './market-changes';
 import { renderTelegram, subjectOf } from './alert-card';
 import { prevWeekday, SignalAlertsService } from './signal-alerts.service';
 import type { CardBase } from './card-context';
@@ -46,6 +46,18 @@ describe('tarjetas de cambio', () => {
     expect(down.facts[1]).toEqual({ label: 'Ahora', value: 'Codicia · 62–69' });
     expect(bandChangeCard({ date: '2026-11-18', since: '2026-11-16', from: 3, to: 2 }, base).lead).toContain('V5 (tendencia rota) sigue posible con BHT ≥ 60');
     expect(bandChangeCard({ date: '2022-09-26', since: '2022-09-22', from: 2, to: 1 }, base).lead).toContain('Ds con BHT < 45');
+  });
+});
+
+describe('interruptor de TQQQ', () => {
+  test('tarjeta de salida a QQQ y de regreso a TQQQ', () => {
+    const off = switchCard({ date: '2026-11-05', on: false, vol: 0.3128, qqq: 647.05 }, { off: 0.3, on: 0.25 }, base);
+    expect(off).toMatchObject({ tone: 'switch', badge: 'TQQQ · INTERRUPTOR DE VOLATILIDAD', title: 'De TQQQ a QQQ', route: 'Estrategia TQQQ (señales de QQQ)' });
+    expect(off.lead).toContain('subió a 31.3% anual (más de 30%)');
+    expect(off.facts).toEqual([{ label: 'Volatilidad 20 días QQQ', value: '31.3%' }, { label: 'Parte invertida en', value: 'QQQ' }, { label: 'Precio QQQ', value: '$647.05' }]);
+    const on = switchCard({ date: '2026-07-20', on: true, vol: 0.238, qqq: 696.06 }, { off: 0.3, on: 0.25 }, base);
+    expect(on.title).toBe('De QQQ de regreso a TQQQ');
+    expect(on.lead).toContain('bajó a 23.8% anual (menos de 25%)');
   });
 });
 

@@ -7,7 +7,8 @@ import { isNewNearStreak, t0NearCard, t1NearCard } from './signal-alerts';
 import { ladderEventCard, ladderEventsOn, type NetView, type SellView } from './ladder-events';
 import { cardBase, type CardBase, type NetSummary, type SellSummary, type SmaView, type StrategyView } from './card-context';
 import { renderEmailHtml, renderTelegram, renderText, subjectOf, type AlertCard } from './alert-card';
-import { bandChangeCard, confirmedChangeOn, regimeChangeCard } from './market-changes';
+import { bandChangeCard, confirmedChangeOn, regimeChangeCard, switchCard } from './market-changes';
+import type { SwitchState } from '../backtesting/tqqq-switch';
 import { bhtBandIndex } from './card-context';
 import { PrismaService } from '../../prisma/prisma.service';
 import { logSourceRun } from '../admin/data-source-runs';
@@ -34,8 +35,8 @@ type DayResult = { half?: TranchesResult | null; sell?: SellView & SellSummary &
  *     por acción y ruta;
  *   · «capitulación cercana» (TRANCHE_CFG.t0Near): 15:45 ET con cotizaciones en vivo y 23:30 ET con los cierres;
  *   · «cerca de T1» (TRANCHE_CFG.t1Near): 23:30 ET;
- *   · cambio de régimen del S&P 500 y de banda del BHT (market-changes.ts), sostenidos 3 cierres: 23:30 ET, un mensaje
- *     por cambio (no por ruta).
+ *   · cambio de régimen del S&P 500 y de banda del BHT (market-changes.ts), sostenidos 3 cierres, y del interruptor de
+ *     volatilidad de la estrategia TQQQ (tqqq-switch.ts): 23:30 ET, un mensaje por cambio (no por ruta).
  * A las 08:00 ET (martes a sábado) se revisa otra vez el día hábil anterior por si sus datos llegaron después de las
  * 23:30. Los avisos cercanos no compran: un mensaje por racha y ruta. SIGNAL_ALERTS=off los apaga. Lo ya avisado se
  * registra en data_source_runs (fuente signal_alerts), así que no se repite tras reiniciar.
@@ -99,12 +100,16 @@ export class SignalAlertsService {
     return { sent };
   }
 
-  /** Cambio de régimen del S&P 500 y de banda del BHT confirmados ese día (un mensaje cada uno, con la tarjeta de QQQ). */
+  /** Cambio de régimen del S&P 500 y de banda del BHT confirmados ese día, y cambio del interruptor de volatilidad de
+   *  la estrategia TQQQ (un mensaje cada uno, con la tarjeta de QQQ). */
   async marketChanges(date: string): Promise<string[]> {
     const s = await this.bt.getBhtTrendSeries();
     const regime = confirmedChangeOn(s.dates, s.trend, date);
     const band = confirmedChangeOn(s.dates, s.bht.map(bhtBandIndex), date);
-    if (!regime && !band) return [];
+    // Interruptor de volatilidad de la estrategia TQQQ: cambio ese día.
+    const swState = ((await this.bt.getBhtTranches(date, 'tqqq', 'half')) as { tqqqSwitch?: SwitchState }).tqqqSwitch;
+    const sw = swState?.since === date ? swState.events[swState.events.length - 1] : null;
+    if (!regime && !band && !sw) return [];
     const r = (await this.bt.getBhtTranches(date, 'qqq', 'half')) as DayResult;
     if (!r?.half) return [];
     const b = await this.base('qqq', date, r.half, r, false);
@@ -116,6 +121,10 @@ export class SignalAlertsService {
     if (band) {
       sent.push(...(await this.once(`band:${band.from}>${band.to}:${date}`, () => bandChangeCard(band, b))));
       this.logger.log(`cambio de banda BHT ${band.from} → ${band.to} (${date})`);
+    }
+    if (sw) {
+      sent.push(...(await this.once(`switch:${sw.on ? 'tqqq' : 'qqq'}:${date}`, () => switchCard(sw, swState!.cfg, b))));
+      this.logger.log(`interruptor TQQQ → ${sw.on ? 'TQQQ' : 'QQQ'} (${date})`);
     }
     return sent;
   }

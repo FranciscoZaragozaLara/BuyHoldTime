@@ -9,11 +9,17 @@ import { TOKENS } from '@/lib/designTokens';
 import { athColor, athTone } from '@/lib/athDrawdown';
 import { CREDIT_META, creditStatus, MODE_META, pnlColor, SELL_LIGHT, trancheMode, trancheCheckText, TRANCHE_LIGHT, type CreditState, type TrancheCheck, type TrancheLight } from '@/lib/tranches';
 
-type Route = 'voo' | 'qqq';
+/** Ruta de la tabla: VOO, QQQ (con su mezcla 1×/3×) o la estrategia TQQQ (mismas escaleras con señales de QQQ, 100%
+ *  TQQQ, con el interruptor de volatilidad). La gráfica solo tiene rutas VOO y QQQ. */
+type Route = 'voo' | 'qqq' | 'tqqq';
+type ChartRoute = 'voo' | 'qqq';
+type SwitchState = { vol: number | null; on: boolean; since: string | null; cfg: { window: number; off: number; on: number }; events: Array<{ date: string; on: boolean; vol: number; qqq: number }> };
+/** Color del interruptor de volatilidad (igual que su aviso y Drawdowns). */
+const SWITCH_COLOR = '#d946ef';
 type Rule = 'half' | 'extraVote';
 type Tranche = { id: string; weight: number; size: number; lev3x: number; status: 'fired' | 'today' | 'pending'; date: string | null; price: number | null; backup?: boolean; checks: TrancheCheck[]; pnl?: number | null; pnlMix?: number | null };
 type Result = {
-  date: string; route: Route; light: TrancheLight;
+  date: string; route: ChartRoute; light: TrancheLight;
   episode: null | { start: string; peakDate: string; peak: number; price: number; dd: number; ddMax: number; minDate: string; min: number; days: number; peakDays?: number; sectorOnly: boolean; spDd: number | null; ndxDd: number | null };
   lastEpisode: null | { start: string; end: string; ddMax: number };
   today: {
@@ -48,7 +54,7 @@ type Net = {
   cycleEvents?: Array<{ date: string; rule: string; pct: number; price: number }>;
   cycleClosedAt?: string | null;
 };
-type Both = Partial<Record<Rule, Result | null>> & { sell?: Sell | null; net?: Net | null };
+type Both = Partial<Record<Rule, Result | null>> & { sell?: Sell | null; net?: Net | null; tqqqSwitch?: SwitchState };
 type Ath = { pct: number; date: string; price: number; window5y: boolean };
 
 const cache = new Map<string, Promise<Both | null>>();
@@ -76,7 +82,7 @@ const T = {
   es: {
     title: 'Módulo de Reentrada por Tranches', sellTitle: 'Módulo de Salida por Tranches', buySide: 'Compra', sellSide: 'Venta', modeTitle: 'Modo del día: compra si hay un episodio de caída abierto, venta si hay un ciclo de codicia (BHT ≥ 70), si no en espera',
     cycle: 'Ciclo de codicia desde el', peakSince: 'máximo del ciclo', fromPeak: 'desde el máximo', noCycle: 'Sin ciclo abierto', lastCycle: 'Último ciclo', sold: 'Vendido', left: 'apalancamiento restante', avgSell: 'precio promedio de venta', sinceSale: 'desde la venta', soldOn: 'Vendido', from3x: 'Sale primero del', fromHi20: 'vs máx. 20 días', vs50: 'vs SMA50', below200: 'días bajo SMA200', dcross: 'Death Cross', yes: 'sí', no: 'no',
-    sellNote: 'Escalera de venta estudiada 1993–2026: V1–V3 por valuación (BHT 70/75/80) esperan la primera debilidad (≥3% bajo el máximo de 20 días, 15 sesiones entre ventas); V4 BHT ≥ 70 bajo la SMA50; V5 tendencia rota (tras una venta del ciclo: 3 cierres bajo la SMA200 con BHT ≥ 60 o Death Cross con BHT ≥ 55). Con crisis de crédito (HY ≥ 1.5× su mínimo de 12 meses, subiendo, con la bolsa cerca de máximos) V4 y V5 venden sin exigir BHT alto. 1997–2025, BHT sin look-ahead: S&P evitó 30% en promedio (subió 8% tras vender), QQQ 32% (16%). Cada venta saca primero el 3×. El ciclo se reinicia tras 20 sesiones con BHT < 55; la recompra la gobierna el módulo de compra. «Desde la venta» negativo = caída evitada. No es asesoría financiera.', route: 'Ruta', vooRoute: 'S&P 500', qqqRoute: 'Nasdaq-100 (QQQ como proxy)',
+    sellNote: 'Escalera de venta estudiada 1993–2026: V1–V3 por valuación (BHT 70/75/80) esperan la primera debilidad (≥3% bajo el máximo de 20 días, 15 sesiones entre ventas); V4 BHT ≥ 70 bajo la SMA50; V5 tendencia rota (tras una venta del ciclo: 3 cierres bajo la SMA200 con BHT ≥ 60 o Death Cross con BHT ≥ 55). Con crisis de crédito (HY ≥ 1.5× su mínimo de 12 meses, subiendo, con la bolsa cerca de máximos) V4 y V5 venden sin exigir BHT alto. 1997–2025, BHT sin look-ahead: S&P evitó 30% en promedio (subió 8% tras vender), QQQ 32% (16%). Cada venta saca primero el 3×. El ciclo se reinicia tras 20 sesiones con BHT < 55; la recompra la gobierna el módulo de compra. «Desde la venta» negativo = caída evitada. No es asesoría financiera.', route: 'Ruta', vooRoute: 'S&P 500', qqqRoute: 'Nasdaq-100 (QQQ como proxy)', tqqqRoute: 'Estrategia TQQQ (señales de QQQ)', instr: 'Instrumento', tqqqTitle: 'Estrategia TQQQ: mismas escaleras con señales de QQQ, 100% TQQQ, con interruptor de volatilidad',
     rule: 'Corrección sectorial', half: 'T1 a medio tamaño', extra: 'T1 con voto extra', ruleTitle: 'Si solo cae el Nasdaq-100 y el S&P 500 no confirma',
     episode: 'Episodio abierto el', sessions: 'sesiones', peakOn: 'pico del', ago: 'hace', episodeTip: 'El episodio abre el primer día con permiso (S&P ≤ −10% o QQQ ≤ −15% de su máximo de 12 meses); las sesiones son días de mercado.', days: 'días', ddNow: 'Caída hoy', ddMax: 'máxima del episodio', trough: 'mínimo', sector: 'corrección sectorial: el S&P 500 no confirma',
     noEpisode: 'Sin episodio abierto', fromAth: 'desde ATH', atAth: 'En máximo histórico', at5y: 'En máximo de 5 años', lastEp: 'Último episodio', ended: 'cerró el',
@@ -96,7 +102,7 @@ const T = {
   en: {
     title: 'Tranche Re-entry Module', sellTitle: 'Tranche Exit Module', buySide: 'Buy', sellSide: 'Sell', modeTitle: 'Mode of the day: buy if a drawdown episode is open, sell if a greed cycle is open (BHT ≥ 70), otherwise on hold',
     cycle: 'Greed cycle since', peakSince: 'cycle high', fromPeak: 'from the high', noCycle: 'No open cycle', lastCycle: 'Last cycle', sold: 'Sold', left: 'remaining leverage', avgSell: 'average sale price', sinceSale: 'since the sale', soldOn: 'Sold', from3x: 'Sells first from', fromHi20: 'vs 20-day high', vs50: 'vs SMA50', below200: 'days below SMA200', dcross: 'Death Cross', yes: 'yes', no: 'no',
-    sellNote: 'Sell ladder studied 1993–2026: V1–V3 on valuation (BHT 70/75/80) wait for the first weakness (≥3% below the 20-day high, 15 sessions between sales); V4 BHT ≥ 70 below the SMA50; V5 broken trend (after a sale in the cycle: 3 closes below the SMA200 with BHT ≥ 60 or a Death Cross with BHT ≥ 55). In a credit crisis (HY ≥ 1.5× its 12-month low, rising, with stocks near highs) V4 and V5 sell without requiring a high BHT. 1997–2025, point-in-time BHT: S&P avoided 30% on average (rose 8% after selling), QQQ 32% (16%). Each sale takes out the 3× first. The cycle resets after 20 sessions with BHT < 55; buying back is up to the buy module. Negative «since the sale» = drawdown avoided. Not financial advice.', route: 'Route', vooRoute: 'S&P 500', qqqRoute: 'Nasdaq-100 (QQQ as proxy)',
+    sellNote: 'Sell ladder studied 1993–2026: V1–V3 on valuation (BHT 70/75/80) wait for the first weakness (≥3% below the 20-day high, 15 sessions between sales); V4 BHT ≥ 70 below the SMA50; V5 broken trend (after a sale in the cycle: 3 closes below the SMA200 with BHT ≥ 60 or a Death Cross with BHT ≥ 55). In a credit crisis (HY ≥ 1.5× its 12-month low, rising, with stocks near highs) V4 and V5 sell without requiring a high BHT. 1997–2025, point-in-time BHT: S&P avoided 30% on average (rose 8% after selling), QQQ 32% (16%). Each sale takes out the 3× first. The cycle resets after 20 sessions with BHT < 55; buying back is up to the buy module. Negative «since the sale» = drawdown avoided. Not financial advice.', route: 'Route', vooRoute: 'S&P 500', qqqRoute: 'Nasdaq-100 (QQQ as proxy)', tqqqRoute: 'TQQQ strategy (QQQ signals)', instr: 'Instrument', tqqqTitle: 'TQQQ strategy: same ladders with QQQ signals, 100% TQQQ, with a volatility switch',
     rule: 'Sector correction', half: 'T1 at half size', extra: 'T1 with an extra vote', ruleTitle: 'When only the Nasdaq-100 falls and the S&P 500 does not confirm',
     episode: 'Episode opened on', sessions: 'sessions', peakOn: 'peak of', ago: '', episodeTip: 'The episode opens on the first day with permission (S&P ≤ −10% or QQQ ≤ −15% from its 12-month high); sessions are market days.', days: 'days', ddNow: 'Drawdown today', ddMax: 'episode max', trough: 'low', sector: 'sector correction: the S&P 500 does not confirm',
     noEpisode: 'No open episode', fromAth: 'from ATH', atAth: 'At all-time high', at5y: 'At 5-year high', lastEp: 'Last episode', ended: 'closed on',
@@ -116,7 +122,7 @@ const T = {
 };
 
 /** initialRoute: la de la gráfica que abrió el detalle (S&P 500 → VOO; QQQ/TQQQ → QQQ), para que sus marcas V/T coincidan. */
-export default function BhtTranchesView({ date, locale, initialRoute = 'qqq', chartRoute }: { date: string; locale: string; initialRoute?: Route; chartRoute?: Route }) {
+export default function BhtTranchesView({ date, locale, initialRoute = 'qqq', chartRoute }: { date: string; locale: string; initialRoute?: Route; chartRoute?: ChartRoute }) {
   const es = locale === 'es';
   const t = es ? T.es : T.en;
   const [route, setRoute] = useState<Route>(initialRoute);
@@ -131,7 +137,10 @@ export default function BhtTranchesView({ date, locale, initialRoute = 'qqq', ch
   const fresh = state?.key === key;
   const both = state?.data;
   const r = both ? both[rule] ?? both.half ?? null : state ? null : undefined;
-  const [one, three] = route === 'qqq' ? ['QQQ', 'TQQQ'] : ['VOO', 'UPRO'];
+  const ndx = route !== 'voo';
+  const sw = route === 'tqqq' ? both?.tqqqSwitch ?? null : null;
+  // Estrategia TQQQ: todo lo invertido está en TQQQ (o en QQQ con el interruptor apagado).
+  const [one, three] = route === 'qqq' ? ['QQQ', 'TQQQ'] : route === 'tqqq' ? [sw && !sw.on ? 'QQQ' : 'TQQQ', sw && !sw.on ? 'QQQ' : 'TQQQ'] : ['VOO', 'UPRO'];
   const L = r ? TRANCHE_LIGHT[r.light] : null;
   const sell = both?.sell ?? null;
   // Modo automático (compra si hay episodio de caída, venta si hay ciclo de codicia, si no en espera); el selector
@@ -160,14 +169,15 @@ export default function BhtTranchesView({ date, locale, initialRoute = 'qqq', ch
         <div className="inline-flex rounded-lg border border-slate-700 bg-slate-950/60 p-0.5 font-bold" title={t.route}>
           <button type="button" className={seg(route === 'voo')} onClick={(e) => { e.stopPropagation(); setRoute('voo'); }}>VOO</button>
           <button type="button" className={seg(route === 'qqq')} onClick={(e) => { e.stopPropagation(); setRoute('qqq'); }}>QQQ / TQQQ</button>
+          <button type="button" className={seg(route === 'tqqq')} onClick={(e) => { e.stopPropagation(); setRoute('tqqq'); }} title={t.tqqqTitle}>TQQQ</button>
         </div>
         {/* Las marcas V/T de la gráfica son de la ruta de la gráfica: si la tabla muestra otra, las fechas no coinciden. */}
-        {chartRoute && chartRoute !== route && (
+        {chartRoute && chartRoute !== (ndx ? 'qqq' : 'voo') && (
           <span className="text-[10px] text-caution-300">{es
             ? `Las marcas de la gráfica son de la ruta ${chartRoute === 'voo' ? 'VOO (S&P 500)' : 'QQQ'}; esta tabla es ${route === 'voo' ? 'VOO' : 'QQQ/TQQQ'}, sus fechas pueden no coincidir.`
             : `Chart marks follow the ${chartRoute === 'voo' ? 'VOO (S&P 500)' : 'QQQ'} route; this table is ${route === 'voo' ? 'VOO' : 'QQQ/TQQQ'}, so dates may differ.`}</span>
         )}
-        {route === 'qqq' && view === 'buy' && (
+        {ndx && view === 'buy' && (
           <div className="inline-flex rounded-lg border border-slate-700 bg-slate-950/60 p-0.5" title={t.ruleTitle}>
             <button type="button" className={seg(rule === 'half')} onClick={(e) => { e.stopPropagation(); setRule('half'); }}>{t.half}</button>
             <button type="button" className={seg(rule === 'extraVote')} onClick={(e) => { e.stopPropagation(); setRule('extraVote'); }}>{t.extra}</button>
@@ -175,6 +185,7 @@ export default function BhtTranchesView({ date, locale, initialRoute = 'qqq', ch
         )}
       </div>
       <div className="text-[10px] uppercase tracking-wide font-bold" style={{ color: viewColor }}>{view === 'sell' ? t.sellTitle : t.title}</div>
+      {sw && <SwitchPanel sw={sw} es={es} fresh={fresh} />}
 
       {r === undefined ? <div className="font-mono text-slate-500">{t.loading}</div> : r === null ? <div className="font-mono text-risk-300">{t.error}</div> : view === 'sell' ? (
         sell ? <SellView sell={sell} es={es} t={t} one={one} three={three} fresh={fresh}  /> : <div className="font-mono text-risk-300">{t.error}</div>
@@ -184,11 +195,11 @@ export default function BhtTranchesView({ date, locale, initialRoute = 'qqq', ch
           <div className="p-2 rounded-lg border" style={{ borderColor: `${L!.color}66`, backgroundColor: `${L!.color}12` }}>
             <div className="flex items-center gap-2 font-bold" style={{ color: L!.color }}>
               <span className="w-2.5 h-2.5 rounded-full" style={{ background: L!.color }} />{es ? L!.es : L!.en}
-              <span className="ml-auto text-[10px] font-normal text-slate-500">{route === 'qqq' ? t.qqqRoute : t.vooRoute}</span>
+              <span className="ml-auto text-[10px] font-normal text-slate-500">{route === 'tqqq' ? t.tqqqRoute : route === 'qqq' ? t.qqqRoute : t.vooRoute}</span>
             </div>
             {r.episode ? (
               <div className="mt-1 font-mono text-slate-300 space-y-0.5">
-                <div title={t.episodeTip}>{t.episode} {r.episode.start} ({r.episode.days} {t.sessions}) · {t.peakOn} {r.episode.peakDate} ({route === 'qqq' ? 'QQQ' : 'S&P 500'} {money(r.episode.peak)}){r.episode.peakDays != null && <>, {t.ago ? `${t.ago} ${r.episode.peakDays} ${t.sessions}` : `${r.episode.peakDays} ${t.sessions} ago`}</>}</div>
+                <div title={t.episodeTip}>{t.episode} {r.episode.start} ({r.episode.days} {t.sessions}) · {t.peakOn} {r.episode.peakDate} ({ndx ? 'QQQ' : 'S&P 500'} {money(r.episode.peak)}){r.episode.peakDays != null && <>, {t.ago ? `${t.ago} ${r.episode.peakDays} ${t.sessions}` : `${r.episode.peakDays} ${t.sessions} ago`}</>}</div>
                 <div>{t.ddNow} <span className="text-risk-300 font-bold">{pct(r.episode.dd)}</span> · {t.ddMax} <span className="text-risk-300">{pct(r.episode.ddMax)}</span> · {t.trough} {money(r.episode.min)} ({r.episode.minDate})</div>
                 {r.episode.sectorOnly && <div className="text-caution-300">{t.sector}</div>}
               </div>
@@ -223,7 +234,7 @@ export default function BhtTranchesView({ date, locale, initialRoute = 'qqq', ch
               <tbody className="[&_td]:py-[1px]">
                 <tr className="border-b border-slate-800/60">
                   <td className="w-4"><Mark ok={!!r.episode} /></td><td className="text-slate-300 pr-2 whitespace-nowrap">{t.permit}</td>
-                  <td className="text-slate-400">S&P 500 {pct(r.today.spDd)} (≤ −10%){route === 'qqq' && <> · QQQ {pct(r.today.ndxDd)} (≤ −15%)</>}</td>
+                  <td className="text-slate-400">S&P 500 {pct(r.today.spDd)} (≤ −10%){ndx && <> · QQQ {pct(r.today.ndxDd)} (≤ −15%)</>}</td>
                 </tr>
                 <tr className="border-b border-slate-800/60">
                   <td><Mark ok={!r.today.veto} /></td><td className="text-slate-300 pr-2 whitespace-nowrap">{t.veto}</td>
@@ -286,7 +297,7 @@ export default function BhtTranchesView({ date, locale, initialRoute = 'qqq', ch
             <thead className="text-[9px] uppercase tracking-wide text-slate-500">
               <tr className="border-b border-slate-700/70">
                 <th className="text-left font-normal py-0.5">{t.tranche}</th><th className="text-right font-normal">{t.weight}</th>
-                <th className="text-right font-normal px-2">{t.mix} {one}/{three}</th><th className="text-left font-normal">{t.status}</th>
+                <th className="text-right font-normal px-2">{route === 'tqqq' ? t.instr : `${t.mix} ${one}/${three}`}</th><th className="text-left font-normal">{t.status}</th>
               </tr>
             </thead>
             <tbody>
@@ -296,7 +307,7 @@ export default function BhtTranchesView({ date, locale, initialRoute = 'qqq', ch
                   <tr key={x.id} className={`border-b border-slate-800/60 align-top ${x.status === 'today' ? 'bg-favorable-500/10' : ''}`}>
                     <td className="py-0.5 whitespace-nowrap"><Tick on={x.status !== 'pending'} /><span className="font-bold text-slate-100">{x.id}</span> <span className="text-slate-400 font-sans">{t.names[x.id]}</span></td>
                     <td className="text-right text-slate-300">{(x.weight * 100).toFixed(0)}%</td>
-                    <td className="text-right text-slate-400 px-2 whitespace-nowrap">{Math.round((1 - x.lev3x) * 100)}/{Math.round(x.lev3x * 100)}</td>
+                    <td className="text-right text-slate-400 px-2 whitespace-nowrap">{route === 'tqqq' ? three : `${Math.round((1 - x.lev3x) * 100)}/${Math.round(x.lev3x * 100)}`}</td>
                     <td className="text-slate-300">
                       {x.status !== 'pending' ? (
                         <span className="text-favorable-300 font-bold">{x.status === 'today' ? t.today : t.fired} {x.date} @ {money(x.price)}{x.pnl != null && <PnL v={x.pnl} title={t.pnlTitle} />}{x.pnlMix != null && x.lev3x > 0 && <span className="font-normal text-slate-400"> · {t.mix.toLowerCase()} <PnL v={x.pnlMix} title={t.pnlMixTitle} bare /></span>}{x.size < 1 && <span className="font-normal text-caution-300"> · {t.halfSize}</span>}{x.backup && <span className="font-normal text-slate-400"> · {t.backup}</span>}</span>
@@ -320,7 +331,7 @@ export default function BhtTranchesView({ date, locale, initialRoute = 'qqq', ch
                   </tr>
                 );
               })}
-              {both?.net && <NetRows net={both.net} es={es} money={money} />}
+              {both?.net && <NetRows net={both.net} es={es} money={money} instr={route === 'tqqq' ? three : null} />}
             </tbody>
           </table>
           <div className="font-mono text-slate-300">
@@ -336,6 +347,44 @@ export default function BhtTranchesView({ date, locale, initialRoute = 'qqq', ch
 }
 
 type TT = typeof T.es;
+/** Interruptor de volatilidad de la estrategia TQQQ (backend tqqq-switch.ts): estado, volatilidad contra los umbrales y
+ *  cambios recientes. */
+function SwitchPanel({ sw, es, fresh }: { sw: SwitchState; es: boolean; fresh: boolean }) {
+  const v = sw.vol != null ? sw.vol * 100 : null, off = sw.cfg.off * 100, on = sw.cfg.on * 100;
+  const max = Math.max(60, (v ?? 0) + 5);
+  const at = (x: number) => `${Math.min(100, (x / max) * 100)}%`;
+  const state = sw.on ? 'TQQQ' : 'QQQ';
+  const color = sw.on ? TOKENS.favorable : SWITCH_COLOR;
+  const recent = sw.events.slice(-4).reverse();
+  return (
+    <div className={`p-2 rounded-lg border transition-opacity ${fresh ? '' : 'opacity-50'}`} style={{ borderColor: `${SWITCH_COLOR}55`, backgroundColor: `${SWITCH_COLOR}0d` }}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[10px] uppercase tracking-wide font-bold" style={{ color: SWITCH_COLOR }}>{es ? 'Interruptor de volatilidad' : 'Volatility switch'}</span>
+        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold" style={{ color, backgroundColor: `${color}22` }}>{es ? 'Invertido en' : 'Invested in'} {state}</span>
+        {sw.since && <span className="font-mono text-[10px] text-slate-400">{es ? 'desde el' : 'since'} {sw.since}</span>}
+      </div>
+      <div className="mt-1 font-mono text-slate-300">
+        {es ? 'Volatilidad de 20 días de QQQ' : 'QQQ 20-day volatility'} <b style={{ color: v != null && v > off ? SWITCH_COLOR : undefined }}>{v != null ? `${v.toFixed(1)}%` : '—'}</b> {es ? 'anual' : 'a year'}
+        <span className="text-slate-500"> · {es ? `pasa a QQQ arriba de ${off.toFixed(0)}%, regresa a TQQQ debajo de ${on.toFixed(0)}%` : `moves to QQQ above ${off.toFixed(0)}%, back to TQQQ below ${on.toFixed(0)}%`}</span>
+      </div>
+      {/* Barra: volatilidad de hoy contra la zona de regreso (< on) y de salida (> off). */}
+      <div className="relative mt-1.5 h-1.5 rounded-full bg-slate-800" role="img" aria-label={`${v?.toFixed(1) ?? '—'}% / ${off}%`}>
+        <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: at(on), backgroundColor: `${TOKENS.favorable}55` }} />
+        <div className="absolute inset-y-0 right-0 rounded-full" style={{ left: at(off), backgroundColor: `${SWITCH_COLOR}55` }} />
+        {v != null && <div className="absolute -top-0.5 w-0.5 h-2.5 rounded bg-slate-100" style={{ left: at(v) }} />}
+      </div>
+      {recent.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[10px] text-slate-400">
+          <span className="text-slate-500">{es ? 'Cambios recientes:' : 'Recent switches:'}</span>
+          {recent.map((e) => <span key={e.date}>{e.date} <b style={{ color: e.on ? TOKENS.favorable : SWITCH_COLOR }}>{e.on ? 'QQQ→TQQQ' : 'TQQQ→QQQ'}</b> ({(e.vol * 100).toFixed(0)}%)</span>)}
+        </div>
+      )}
+      <div className="mt-1 text-[10px] text-slate-500 leading-snug">{es
+        ? 'Las escaleras de abajo son las de QQQ (con indicadores propios de TQQQ no mejoran) y operan sobre TQQQ; lo que cambia es este interruptor: con volatilidad alta el 3× pierde más por el arrastre diario. Backtest 1999–2026 (TQQQ sintético antes de 2010): caída máxima −78% → −64% con rendimiento similar; 2010–2026 −70% → −50%. ~1 cambio al año. No es asesoría financiera.'
+        : 'The ladders below are QQQ\'s (TQQQ\'s own indicators do not improve them) and trade TQQQ; what changes is this switch: in high volatility the 3× loses more to daily decay. Backtest 1999–2026 (synthetic TQQQ before 2010): max drawdown −78% → −64% with a similar return; 2010–2026 −70% → −50%. ~1 switch a year. Not financial advice.'}</div>
+    </div>
+  );
+}
 /** Línea de crédito (CREDIT_CFG): estado y cada requisito en verde si cumple. Divergencia = OAS ≥ 1.5× su mínimo de 12 meses,
  *  Δ3M ≥ +0.5 y precio a menos de 7% de su máximo; en crisis, las compras esperan alivio (≥10% bajo su máx. de 63 días) o BHT ≤ 40. */
 function CreditLine({ c, es, t }: { c: CreditState | undefined; es: boolean; t: TT }) {
@@ -389,7 +438,7 @@ function SellView({ sell, es, t, one, three, fresh }: { sell: Sell; es: boolean;
         <thead className="text-[9px] uppercase tracking-wide text-slate-500">
           <tr className="border-b border-slate-700/70">
             <th className="text-left font-normal py-0.5">{t.tranche}</th><th className="text-right font-normal">{t.weight}</th>
-            <th className="text-right font-normal px-2">{t.from3x} {three}</th><th className="text-left font-normal">{t.status}</th>
+            <th className="text-right font-normal px-2">{three === one ? t.instr : `${t.from3x} ${three}`}</th><th className="text-left font-normal">{t.status}</th>
           </tr>
         </thead>
         <tbody>
@@ -399,7 +448,7 @@ function SellView({ sell, es, t, one, three, fresh }: { sell: Sell; es: boolean;
               <tr key={x.id} className="border-b border-slate-800/60 align-top" style={x.status === 'today' ? { backgroundColor: `${MODE_META.sell.color}1a` } : undefined}>
                 <td className="py-0.5 whitespace-nowrap"><Tick on={x.status !== 'pending'} /><span className="font-bold text-slate-100">{x.id}</span> <span className="text-slate-400 font-sans">{names[x.id]?.[es ? 0 : 1]}</span></td>
                 <td className="text-right text-slate-300">{(x.weight * 100).toFixed(0)}%</td>
-                <td className="text-right text-slate-500 px-2">{three} → {one}</td>
+                <td className="text-right text-slate-500 px-2">{three === one ? three : `${three} → ${one}`}</td>
                 <td className="text-slate-300">
                   {x.status !== 'pending' ? (
                     <span className="font-bold" style={{ color: MODE_META.sell.color }}>{x.status === 'today' ? t.today : t.soldOn} {x.date} @ {money(x.price)}{x.pnl != null && <PnL v={-x.pnl} title={t.sinceSale} label={pct(x.pnl)} />}</span>
@@ -445,7 +494,7 @@ function netCheckText(c: NetCheck, es: boolean): string {
 }
 /** Filas de la red de seguridad dentro de la tabla de tranches: mismas columnas (peso sobre el efectivo de la venta,
  *  mezcla 1×/3× y estado: disparos del ciclo, «cumple hoy» o lo que falta). */
-function NetRows({ net, es, money }: { net: Net; es: boolean; money: (v: number | null) => string }) {
+function NetRows({ net, es, money, instr }: { net: Net; es: boolean; money: (v: number | null) => string; /** Estrategia TQQQ: instrumento en lugar de la mezcla. */ instr?: string | null }) {
   const recent = net.cycleEvents ?? (net.lastSale ? net.events.filter((e) => e.date > net.lastSale!) : []);
   const weights: Record<'Bv' | 'Ds' | 'R1e', string> = { Bv: '50–100%', Ds: '50–100%', R1e: '100%' };
   return (
@@ -469,7 +518,7 @@ function NetRows({ net, es, money }: { net: Net; es: boolean; money: (v: number 
           <tr key={id} className={`border-b border-slate-800/60 align-top ${today ? 'bg-favorable-500/10' : ''}`}>
             <td className="py-0.5 whitespace-nowrap"><Tick on={fired.length > 0} /><span className="font-bold" style={{ color: NET_RULE_COLOR[id] }}>R</span> <span className="text-slate-400 font-sans">{es ? NET_NAMES[id][0] : NET_NAMES[id][1]}</span></td>
             <td className="text-right text-slate-300 whitespace-nowrap" title={NET_NAMES[id][2]}>{weights[id]}</td>
-            <td className="text-right text-slate-400 px-2 whitespace-nowrap">100/0</td>
+            <td className="text-right text-slate-400 px-2 whitespace-nowrap">{instr ?? '100/0'}</td>
             <td className="text-slate-300">
               {fired.length > 0 && (
                 <span className="text-favorable-300 font-bold">{fired.map((e) => `${e.date === net.date ? (es ? 'Hoy' : 'Today') : (es ? 'Disparado' : 'Fired')} ${e.date} @ ${money(e.price)} (R${e.pct})`).join(' · ')}</span>

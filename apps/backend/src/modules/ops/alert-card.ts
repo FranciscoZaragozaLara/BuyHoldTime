@@ -2,7 +2,7 @@
 // (estilos en línea y tablas, para que se vea bien en Gmail/Outlook/Apple Mail, con versión de texto) y Telegram (HTML
 // de Telegram: b, i, code, pre, a). Funciones puras; los datos los junta signal-alerts.service.ts.
 
-export type Tone = 'buy' | 'sell' | 'net' | 'near0' | 'near1' | 'regime' | 'band';
+export type Tone = 'buy' | 'sell' | 'net' | 'near0' | 'near1' | 'regime' | 'band' | 'switch';
 export type InstrumentRow = { name: string; price: number | null; dd: number | null; athDate: string | null; ath: number | null; /** Índice (sin $). */ index?: boolean };
 /** Días mínimos para que un promedio de la matriz no se marque como muestra pequeña (el sitio atenúa las celdas con
  *  menos de 60 días). */
@@ -46,6 +46,7 @@ const TONE: Record<Tone, { color: string; soft: string; emoji: string }> = {
   near1: { color: '#d97706', soft: '#fef3c7', emoji: '🟡' },
   regime: { color: '#0e7490', soft: '#cffafe', emoji: '🧭' },
   band: { color: '#4f46e5', soft: '#e0e7ff', emoji: '🌡️' },
+  switch: { color: '#c026d3', soft: '#fae8ff', emoji: '🔀' },
 };
 const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 export const DISCLAIMER = 'Lectura de un modelo estadístico con fines educativos: no considera tu situación personal, puede equivocarse y no es una recomendación de inversión. Rendimientos pasados no garantizan resultados futuros.';

@@ -240,8 +240,14 @@ export type SystemSince = {
   system: { pct: number; maxDd: { pct: number; peakDate: string; troughDate: string }; cashPct: number };
   /** Hold del mismo instrumento de la ruta (S&P 500 o QQQ). */
   hold: { pct: number; maxDd: { pct: number; peakDate: string; troughDate: string } };
-  trades: Array<{ date: string; kind: 'sell' | 'buy' | 'net'; id: string; price: number; bht: number | null; vsBasePct: number; pctOfPortfolio: number; cashPctAfter: number }>;
+  /** inst: instrumento operado si no es el de la fila (QQQ con el interruptor de TQQQ apagado). kind 'switch' = cambio
+   *  del interruptor de volatilidad (pctOfPortfolio = parte invertida que se mueve). */
+  trades: Array<{ date: string; kind: 'sell' | 'buy' | 'net' | 'switch'; id: string; price: number; bht: number | null; vsBasePct: number; pctOfPortfolio: number; cashPctAfter: number; inst?: string }>;
+  /** Con interruptor: días con la parte invertida estacionada en QQQ (fracción del periodo) y estado al final. */
+  switch?: { offPct: number; onToday: boolean; changes: number; /** El primer día ya estaba apagado: entra en QQQ. */ startOn: boolean };
 };
+/** Interruptor de volatilidad para systemSince (tqqq-switch.ts): on[k] = TQQQ; si no, la parte invertida va a park (QQQ). */
+export type SystemSwitch = { on: boolean[]; park: Array<number | null>; parkName: string };
 
 /**
  * El sistema real desde una fecha (vista Drawdowns del detalle del BHT): mismas escaleras que la gráfica y Tranches.
@@ -249,7 +255,7 @@ export type SystemSince = {
  * fechas y por la misma fracción, se aplican a ese instrumento: cada venta vende la misma fracción de lo invertido y
  * cada compra usa la misma fracción del efectivo que en la simulación de la ruta.
  */
-export function systemSince(P: PreparedTranches, date: string, onPx?: (number | null)[], instrument?: string, opts?: TrancheOpts): SystemSince | null {
+export function systemSince(P: PreparedTranches, date: string, onPx?: (number | null)[], instrument?: string, opts?: TrancheOpts, sw?: SystemSwitch): SystemSince | null {
   let i = -1;
   for (let k = P.s.dates.length - 1; k >= 0; k--) if (P.s.dates[k] <= date) { i = k; break; }
   if (i < 0 || P.px[i] == null) return null;
@@ -272,30 +278,45 @@ export function systemSince(P: PreparedTranches, date: string, onPx?: (number | 
     else { f = rc > 0 ? t.amount / rc : 0; rc -= t.amount; ru += t.amount / t.price; }
     return { t, f: Math.min(1, Math.max(0, f)) };
   });
-  // Réplica sobre el instrumento aplicado, día a día.
-  let u = 1 / p0, c = 0, last = p0, q = 0;
+  // Réplica sobre el instrumento aplicado, día a día. Con interruptor, la parte invertida vive en TQQQ (u) o en QQQ (z).
+  let u = 1 / p0, c = 0, last = p0, q = 0, z = 0, lastQ = sw ? (sw.park[i] ?? null) : null, isOn = true, offDays = 0, changes = 0;
+  if (sw && !sw.on[i] && lastQ) { z = 1 / lastQ; u = 0; isOn = false; }
+  const startOn = isOn;
+  const inv = () => u * last + (lastQ ? z * lastQ : 0);
   const sysVals: Array<[string, number]> = [], holdVals: Array<[string, number]> = [];
   const trades: SystemSince['trades'] = [];
   const bhtOf = (k: number) => { const b = P.s.bht; if (!b) return null; for (let j = k; j >= 0; j--) if (b[j] != null) return b[j] as number; return null; };
   for (let k = i; k <= sim.kEnd; k++) {
     if (ap[k] != null) last = ap[k] as number;
+    if (sw && sw.park[k] != null) lastQ = sw.park[k] as number;
     for (; q < fr.length && fr[q].t.k === k; q++) {
       const { t, f } = fr[q];
-      const V = u * last + c;
+      const V = inv() + c;
       let amt: number;
-      if (t.kind === 'sell') { const du = u * f; amt = du * last; u -= du; c += amt; }
-      else { amt = c * f; c -= amt; u += amt / last; }
-      trades.push({ date: t.date, kind: t.kind, id: t.id, price: last, bht: bhtOf(k), vsBasePct: (last / p0 - 1) * 100,
-        pctOfPortfolio: V > 0 ? (amt / V) * 100 : 0, cashPctAfter: (c / (u * last + c)) * 100 });
+      // Ventas: la misma fracción de lo invertido (esté en TQQQ o en QQQ); compras: al instrumento vigente.
+      if (t.kind === 'sell') { amt = inv() * f; u -= u * f; z -= z * f; c += amt; }
+      else { amt = c * f; c -= amt; if (isOn || !lastQ) u += amt / last; else z += amt / lastQ; }
+      trades.push({ date: t.date, kind: t.kind, id: t.id, price: isOn || !lastQ ? last : lastQ, bht: bhtOf(k), vsBasePct: (last / p0 - 1) * 100,
+        pctOfPortfolio: V > 0 ? (amt / V) * 100 : 0, cashPctAfter: (c / (inv() + c)) * 100, ...(isOn || !lastQ ? {} : { inst: sw!.parkName }) });
+    }
+    // Interruptor al cierre: mueve toda la parte invertida entre TQQQ y QQQ.
+    if (sw && lastQ && k > i && sw.on[k] !== isOn) {
+      const I = inv(), V = I + c;
+      if (sw.on[k]) { u += (z * lastQ) / last; z = 0; } else { z += (u * last) / lastQ; u = 0; }
+      isOn = sw.on[k]; changes++;
+      trades.push({ date: dates[k], kind: 'switch', id: isOn ? `${sw.parkName}→${(instrument ?? 'tqqq').toUpperCase()}` : `${(instrument ?? 'tqqq').toUpperCase()}→${sw.parkName}`, price: isOn ? last : lastQ,
+        bht: bhtOf(k), vsBasePct: (last / p0 - 1) * 100, pctOfPortfolio: V > 0 ? (I / V) * 100 : 0, cashPctAfter: (c / V) * 100, ...(isOn ? {} : { inst: sw.parkName }) });
     }
     if (ap[k] == null) continue;
-    sysVals.push([dates[k], u * last + c]); holdVals.push([dates[k], last / p0]);
+    if (!isOn) offDays++;
+    sysVals.push([dates[k], inv() + c]); holdVals.push([dates[k], last / p0]);
   }
-  const V = u * last + c, pl = last / p0;
+  const V = inv() + c, pl = last / p0;
   return {
     route: P.route, instrument: instrument ?? P.route, from: dates[i], today: dates[sim.kEnd], basePrice: p0, baseBht: bhtOf(i),
     system: { pct: (V - 1) * 100, maxDd: dd(sysVals), cashPct: (c / V) * 100 },
     hold: { pct: (pl - 1) * 100, maxDd: dd(holdVals) },
     trades,
+    ...(sw ? { switch: { offPct: sysVals.length ? (offDays / sysVals.length) * 100 : 0, onToday: isOn, changes, startOn } } : {}),
   };
 }
