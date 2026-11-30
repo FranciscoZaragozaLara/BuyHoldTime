@@ -237,6 +237,49 @@ async function main() {
   if (st >= 0) offs.push(`${dates[st]}→hoy`);
   console.log(`\nFiltro 20d 30/25 apagado ${offs.length} veces: ${offs.join(' · ')}`);
 
+  // ── BHT ultra barato: ¿quedarse en TQQQ aunque el interruptor diga QQQ? (pedido del usuario, 29-nov-2026) ─────────
+  // OR: TQQQ si el interruptor está encendido o el BHT < X (al subir de X con la volatilidad alta, vuelve a QQQ).
+  // Candado: con BHT < X entra a TQQQ y se queda hasta que el interruptor se encienda solo (volatilidad < 25%).
+  const B = ffill(s.bht ?? []);
+  const orX = (X: number) => (k: number) => V30(k) || (B[k] != null && (B[k] as number) < X);
+  const latchX = (X: number) => {
+    const o: boolean[] = new Array(N).fill(true); let latched = false;
+    for (let k = 0; k < N; k++) {
+      const v = V30(k);
+      if (v) latched = false; else if (B[k] != null && (B[k] as number) < X) latched = true;
+      o[k] = v || latched;
+    }
+    return (k: number) => o[k];
+  };
+  const base30 = run(evQ, V30, 'qqq');
+  const cheap: Array<[string, Run]> = [['C+F vol 30/25 → QQQ (base)', base30]];
+  for (const X of [25, 20, 15, 10, 5]) {
+    cheap.push([`  + BHT < ${X} → TQQQ (OR)`, run(evQ, orX(X), 'qqq')]);
+    cheap.push([`  + BHT < ${X} → TQQQ (candado)`, run(evQ, latchX(X), 'qqq')]);
+  }
+  cheap.push(['C  sin interruptor (siempre TQQQ)', cBase]);
+  const EPIS: Array<[string, string, string]> = [['2008–09', '2008-09-01', '2010-06-30'], ['2020', '2020-02-01', '2021-06-30'], ['2001–03', '2001-09-01', '2003-12-31'], ['2011', '2011-07-01', '2012-06-29']];
+  console.log(`\n── BHT ultra barato con el interruptor (destino QQQ) · CAGR / caída máx. · episodios: rendimiento del periodo`);
+  console.log(`${''.padEnd(34)} ${'1999–2026'.padStart(14)} ${'2010–2026'.padStart(14)} ${'2013–2026'.padStart(14)} ` + EPIS.map(([n]) => n.padStart(9)).join(' '));
+  for (const [label, r] of cheap) {
+    const f = (a: number, b: number) => { const x = stats(r, a, b); return `${x.cagr.toFixed(1).padStart(5)} / ${x.dd.toFixed(0).padStart(3)}`.padStart(14); };
+    const ep = EPIS.map(([, a, b]) => { const i = at(a), j = at(b); return `${((r.vals[j] / r.vals[i] - 1) * 100).toFixed(0)}%`.padStart(9); }).join(' ');
+    console.log(`${label.padEnd(34)} ${f(k0, kEnd)} ${f(kReal, kEnd)} ${f(kWF, kEnd)} ${ep}`);
+  }
+  // Dónde ocurre la caída máxima 1999–2026 (la excepción compra TQQQ antes del piso de mar-2009).
+  for (const [label, r] of [cheap[0], cheap[5], cheap[6]]) {
+    let peak = r.vals[k0], pk = k0, best = 0, bp = k0, bt = k0;
+    for (let k = k0; k <= kEnd; k++) { if (r.vals[k] > peak) { peak = r.vals[k]; pk = k; } const d = r.vals[k] / peak - 1; if (d < best) { best = d; bp = pk; bt = k; } }
+    console.log(`caída máx. ${label.trim()}: ${(best * 100).toFixed(1)}% (${dates[bp]} → ${dates[bt]})`);
+  }
+  // Días en que la excepción cambia la decisión (interruptor apagado pero BHT < X) y qué hizo QQQ 20/60 sesiones después.
+  for (const X of [15, 10, 5]) {
+    const days = dates.map((_, k) => k).filter((k) => k >= k0 && !V30(k) && B[k] != null && (B[k] as number) < X);
+    const fwd = (h: number) => { const v = days.filter((k) => k + h <= kEnd).map((k) => ((T[k + h] as number) / (T[k] as number) - 1) * 100); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN; };
+    const qfwd = (h: number) => { const v = days.filter((k) => k + h <= kEnd).map((k) => ((Q[k + h] as number) / (Q[k] as number) - 1) * 100); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN; };
+    console.log(`BHT < ${X} con el interruptor apagado: ${days.length} días (${[...new Set(days.map((k) => dates[k].slice(0, 7)))].join(' ')}) · promedio a 20/60 sesiones: TQQQ ${fwd(20).toFixed(1)}% / ${fwd(60).toFixed(1)}%, QQQ ${qfwd(20).toFixed(1)}% / ${qfwd(60).toFixed(1)}%`);
+  }
+
   // Años calendario: C contra las mejores alternativas.
   const pick = ['TQQQ hold', 'C  escalera QQQ → TQQQ (hoy)', 'D3 ídem, umbrales escalados 3×', 'F  SMA200 QQQ → efectivo', 'C+F vol 30/25 → efectivo', 'C+F SMA200 → efectivo'];
   console.log(`\n── Años calendario (${pick.map((p, i) => `${i + 1}=${p.trim()}`).join(' · ')})`);
