@@ -11,6 +11,7 @@ import { computeBhtStrategy, type Instrument as StrategyInstrument, type SampleW
 import { computeBhtDrawdowns } from './bht-drawdowns';
 import { NET_RULE, computeReentry, simulateReentry, systemSince, type SystemSwitch } from './reentry';
 import { CHEAP_WARNING, switchStateAt, volSwitch, type SwitchDay } from './tqqq-switch';
+import { cagrOf, meanOf, monthlyReturns } from './compound-reference';
 import { dayQuote } from './day-quotes';
 import { computeSellTranches, computeTranches, loadTrancheSeries, prepareTranches, t1NearStreaks, type PreparedTranches, type SectorRule, type SellEvent, type BuyEvent, type T1NearEvent, type TrancheRoute, type TrancheSeries, type TranchesResult } from './tranches';
 import { liveTrend } from './trend-regime';
@@ -927,6 +928,32 @@ export class BacktestingService {
     const v = { px: S.dates.map((d, k) => S.px.tqqq[k] ?? m.get(d) ?? null), realFrom: P.s.tqqqRealFrom ?? null };
     this.strategyCache.set(ck, { S, P, v });
     return v;
+  }
+
+  /**
+   * Referencias reales para la calculadora de interés compuesto de la home (compound-reference.ts): rendimientos
+   * mensuales del S&P 500 con dividendos (SPY ajustado, desde 1993), CAGR del S&P 500 y del Nasdaq-100 (QQQ desde 1999),
+   * rendimiento promedio del bono a 10 años y la inflación promedio (CPI) desde 1993. En caché hasta que cambien los datos.
+   */
+  async getCompoundReference() {
+    await this.ensureStrategyFresh();
+    const hit = this.strategyCache.get('compound-ref');
+    if (hit) return hit;
+    const md = (t: string, from = '1993-01-01') => this.prisma.$queryRawUnsafe<Array<{ d: string; v: unknown }>>(
+      `SELECT date::text AS d, COALESCE(adj_close, close) AS v FROM bt_market_data WHERE ticker = '${t}' AND date >= '${from}' ORDER BY date`,
+    ).then((r) => r.filter((x) => x.v != null).map((x) => ({ d: x.d, v: Number(x.v) })));
+    const [spy, dgs10, cpi] = await Promise.all([md('SPY'), md('DGS10'), md('CPIAUCSL')]);
+    const S = await this.strategySeries();
+    const qqq = S.dates.map((d, k) => ({ d, v: S.px.qqq[k] as number })).filter((p) => p.v != null && p.d >= '1999-03-10');
+    const { months, returns } = monthlyReturns(spy);
+    const out = {
+      spx: { ...cagrOf(spy), source: 'SPY con dividendos reinvertidos', months, returns: returns.map((r) => Math.round(r * 1e6) / 1e6) },
+      ndx: cagrOf(qqq),
+      bond10y: { avg: meanOf(dgs10), from: dgs10[0]?.d ?? null },
+      inflation: cagrOf(cpi),
+    };
+    this.strategyCache.set('compound-ref', out);
+    return out;
   }
 
   /** Lo mismo como mapa fecha → precio (para la historia mensual y la tabla forward). */

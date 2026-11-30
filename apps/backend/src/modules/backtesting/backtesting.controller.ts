@@ -89,6 +89,10 @@ export class BacktestingController {
   async getThermoLive() { return maskResponse(await this.svc.getThermoLive()); }
 
   // Vista Estrategia del popover del BHT (window=all|5y: días del rango en los promedios).
+  // Calculadora de interés compuesto (home): rendimientos mensuales reales del S&P 500 y referencias para los botones.
+  @Get('compound-reference')
+  getCompoundReference() { return this.svc.getCompoundReference(); }
+
   @Get('bht-strategy')
   getBhtStrategy(@Query('date') date: string, @Query('instrument') instrument: string, @Query('window') window: string) { return this.svc.getBhtStrategy(date, instrument, window); }
 
