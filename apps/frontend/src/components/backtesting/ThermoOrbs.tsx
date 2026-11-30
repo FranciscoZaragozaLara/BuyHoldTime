@@ -9,6 +9,12 @@ import { useThermoPartsMonthly } from './useThermoLive';
 
 // Orbes de puntaje del termómetro y tabla de historia mensual (12 meses + hace 2 y 3 años).
 // Tabla de historia (12 meses + hace 2 y 3 años) con rendimiento a hoy y pico; la usan los orbes y el detalle del BHT.
+/** TQQQ antes de su inicio real: sintético (backend tqqq-synthetic.ts). */
+const SYNTH_TIP = {
+  es: 'TQQQ en violeta: sintético antes del 11-feb-2010 (3× el rendimiento diario del índice Nasdaq-100 menos financiamiento y comisión; ilustrativo).',
+  en: 'TQQQ in violet: synthetic before 11-Feb-2010 (3× the Nasdaq-100 index daily return minus financing and fees; illustrative).',
+};
+
 export function OrbHistoryTable({ rows: histRows, loading, valueHeader, dec = 2, showValue = true, compact = false }: { rows: OrbHistoryRow[]; loading: boolean; valueHeader: string; dec?: number; showValue?: boolean; compact?: boolean }) {
   const ti = useTranslations('Backtesting.indicators');
   const loc = useLocale();
@@ -44,32 +50,35 @@ export function OrbHistoryTable({ rows: histRows, loading, valueHeader, dec = 2,
                     <tbody>
                       {histRows.map((r, i) => {
                         const first = r.yearsAgo != null && (i === 0 || histRows[i - 1].yearsAgo == null);
-                        const pk = (v: { pct: number; date: string } | null) => (
-                          <td className="text-right align-top py-0.5 whitespace-nowrap">
+                        // TQQQ sintético (antes del 11-feb-2010) en violeta, con su explicación al pasar el mouse.
+                        const synth = (s?: boolean) => (s ? { className: 'text-violet-300', title: SYNTH_TIP[loc === 'es' ? 'es' : 'en'] } : null);
+                        const pk = (v: { pct: number; date: string } | null, sy?: boolean) => (
+                          <td className="text-right align-top py-0.5 whitespace-nowrap" title={synth(sy)?.title}>
                             {v == null ? <span className="text-slate-600">—</span> : compact ? <>
-                              <span className="text-favorable-300">+{v.pct.toFixed(1)}%</span> <span className="text-[9px] text-slate-500">{shortDate(v.date, loc)}</span>
+                              <span className={synth(sy)?.className ?? 'text-favorable-300'}>+{v.pct.toFixed(1)}%</span> <span className="text-[9px] text-slate-500">{shortDate(v.date, loc)}</span>
                             </> : <>
-                              <div className="text-favorable-300">+{v.pct.toFixed(1)}%</div>
+                              <div className={synth(sy)?.className ?? 'text-favorable-300'}>+{v.pct.toFixed(1)}%</div>
                               <div className="text-[9px] text-slate-500">{shortDate(v.date, loc)}</div>
                             </>}
                           </td>
                         );
-                        const pc = (v: number | null) => <td className={`text-right ${v == null ? 'text-slate-600' : v >= 0 ? 'text-favorable-400' : 'text-risk-400'}`}>{v == null ? '—' : `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`}</td>;
+                        const pc = (v: number | null, sy?: boolean) => <td title={synth(sy)?.title} className={`text-right ${v == null ? 'text-slate-600' : synth(sy)?.className ?? (v >= 0 ? 'text-favorable-400' : 'text-risk-400')}`}>{v == null ? '—' : `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`}</td>;
                         return (
                           <tr key={r.month} className={`text-slate-300 ${first ? 'border-t border-slate-600' : ''} ${i === 0 ? 'bg-slate-700/40' : ''}`} title={r.date}>
                             <td className="py-0.5 whitespace-nowrap capitalize">{monthLabel(r.month, loc)}{r.yearsAgo != null && <span className="text-slate-500 normal-case"> · {ti('historyYearsAgo', { n: r.yearsAgo })}</span>}</td>
                             {showValue && <td className="text-right">{r.value != null ? r.value.toFixed(dec) : '—'}</td>}
                             <td className="text-right font-bold pr-2" style={{ color: r.score != null ? capeScoreColor(r.score) : undefined }}>{r.score != null ? Math.round(r.score) : '—'}</td>
                             {showBht && <td className="text-right font-bold pr-2" style={{ color: r.bht != null ? capeScoreColor(r.bht) : undefined }}>{r.bht != null ? r.bht.toFixed(1) : '—'}</td>}
-                            {pc(r.perf.spx)}{pc(r.perf.ndx)}{pc(r.perf.tqqq)}
+                            {pc(r.perf.spx)}{pc(r.perf.ndx)}{pc(r.perf.tqqq, r.tqqqSynthetic)}
                             <td />
-                            {pk(r.peak.spx)}{pk(r.peak.ndx)}{pk(r.peak.tqqq)}
+                            {pk(r.peak.spx)}{pk(r.peak.ndx)}{pk(r.peak.tqqq, r.tqqqSynthetic)}
                           </tr>
                         );
                       })}
                     </tbody>
                   </table>
                 )}
+                {histRows.some((r) => r.tqqqSynthetic) && <div className="mt-1 text-[10px] text-violet-300/80">◇ {SYNTH_TIP[loc === 'es' ? 'es' : 'en']}</div>}
     </>
   );
 }

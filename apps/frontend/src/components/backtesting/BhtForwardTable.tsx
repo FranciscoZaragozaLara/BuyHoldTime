@@ -160,7 +160,9 @@ export function BhtForwardTable({ live }: { live: { current: { v: number | null;
                   {peakTd(r, 'spx')}
                   <td className="p-2 text-right font-mono text-sky-300 whitespace-nowrap">{r.ndx != null ? `$${Number(r.ndx).toFixed(2)}` : '—'}</td>
                   {peakTd(r, 'ndx')}
-                  <td className="p-2 text-right font-mono text-sky-300 whitespace-nowrap">{r.tqqq != null ? `$${Number(r.tqqq).toFixed(2)}` : '—'}</td>
+                  <td className={`p-2 text-right font-mono whitespace-nowrap ${r.tqqqSynthetic ? 'text-violet-300' : 'text-sky-300'}`}
+                    title={r.tqqqSynthetic ? (loc === 'es' ? 'TQQQ sintético antes del 11-feb-2010 (3× el índice Nasdaq-100 diario menos financiamiento y comisión; ilustrativo)' : 'Synthetic TQQQ before 11-Feb-2010 (3× the Nasdaq-100 index daily minus financing and fees; illustrative)') : undefined}>
+                    {r.tqqq != null ? `$${Number(r.tqqq).toFixed(2)}` : '—'}{r.tqqqSynthetic && r.tqqq != null ? '◇' : ''}</td>
                   {peakTd(r, 'tqqq')}
                   {['spx', 'ndx', 'tqqq'].flatMap((p) => [1, 2, 3, 5].map((y) => retTd(r[`${p}${y}y`], `${p}${y}`)))}
                 </tr>

@@ -6,7 +6,7 @@ import { PYTHON_BIN } from '../../config/python-bin';
 import { PrismaService } from '../../prisma/prisma.service';
 import NodeCache from 'node-cache';
 import { toShillerApiRow } from './shiller-daily';
-import { monthlyPartsFromDaily } from './bht-forward';
+import { fwdReturn, monthlyPartsFromDaily } from './bht-forward';
 import { computeBhtStrategy, type Instrument as StrategyInstrument, type SampleWindow, type StrategySeries } from './bht-strategy';
 import { computeBhtDrawdowns } from './bht-drawdowns';
 import { NET_RULE, computeReentry, simulateReentry, systemSince, type SystemSwitch } from './reentry';
@@ -686,14 +686,17 @@ export class BacktestingService {
     ]);
     const close = (r: any) => (r?.close != null ? Number(r.close) : null);
     const day = (r: any) => (r?.date ? new Date(r.date).toISOString().slice(0, 10) : null);
-    return monthlyPartsFromDaily(
-      (rows as any[]).map((r) => ({ date: r.date.toISOString().slice(0, 10), parts: r.parts, bht: r.bhtValue, spx: r.spx, ndx: r.ndx, tqqq: r.tqqq })),
+    // TQQQ sintético antes de su inicio real (feb-2010), marcado por fila.
+    const ext = await this.tqqqExtendedMap();
+    const out = monthlyPartsFromDaily(
+      (rows as any[]).map((r) => { const d = r.date.toISOString().slice(0, 10); return { date: d, parts: r.parts, bht: r.bhtValue, spx: r.spx, ndx: r.ndx, tqqq: r.tqqq ?? ext.map.get(d) ?? null }; }),
       n,
       { spx: close(latest[0]), ndx: close(latest[1]), tqqq: close(latest[2]) },
       [2, 3],
       { spx: day(latest[0]), ndx: day(latest[1]), tqqq: day(latest[2]) },
       end,
     );
+    return ext.realFrom ? out.map((m) => (m.date < ext.realFrom! ? { ...m, tqqqSynthetic: true } : m)) : out;
   }
 
   async getBhtForward(from?: string, to?: string) {
@@ -717,14 +720,24 @@ export class BacktestingService {
       const b = base != null ? Number(base) : null;
       return b != null && b !== 0 && now != null ? (now / b - 1) * 100 : null;
     };
-    return rows.map((r) => ({
-      date: r.date.toISOString().slice(0, 10), bhtValue: r.bhtValue, spx: r.spx, ndx: r.ndx, tqqq: r.tqqq,
-      spx1y: r.spx1y, spx2y: r.spx2y, spx3y: r.spx3y, spx5y: r.spx5y,
-      ndx1y: r.ndx1y, ndx2y: r.ndx2y, ndx3y: r.ndx3y, ndx5y: r.ndx5y,
-      tqqq1y: r.tqqq1y, tqqq2y: r.tqqq2y, tqqq3y: r.tqqq3y, tqqq5y: r.tqqq5y,
-      spxTt: tt(r.spx, L.spx), ndxTt: tt(r.ndx, L.ndx), tqqqTt: tt(r.tqqq, L.tqqq),
-      trendRegime: trendBy.get(r.date.toISOString().slice(0, 10)) ?? null,
-    }));
+    // TQQQ sintético antes de su inicio real (feb-2010): precio y retornos forward con la serie extendida, marcados.
+    const ext = await this.tqqqExtendedMap();
+    const tqMax = latest[2]?.date ? new Date(latest[2].date).toISOString().slice(0, 10) : '';
+    return rows.map((r) => {
+      const d = r.date.toISOString().slice(0, 10);
+      const synth = r.tqqq == null && !!ext.realFrom && d < ext.realFrom && ext.map.has(d);
+      const tq = synth ? ext.map.get(d)! : r.tqqq;
+      const fw = (y: number, v: number | null) => (synth ? fwdReturn(ext.map, d, y, tqMax) : v);
+      return {
+        date: d, bhtValue: r.bhtValue, spx: r.spx, ndx: r.ndx, tqqq: tq,
+        spx1y: r.spx1y, spx2y: r.spx2y, spx3y: r.spx3y, spx5y: r.spx5y,
+        ndx1y: r.ndx1y, ndx2y: r.ndx2y, ndx3y: r.ndx3y, ndx5y: r.ndx5y,
+        tqqq1y: fw(1, r.tqqq1y), tqqq2y: fw(2, r.tqqq2y), tqqq3y: fw(3, r.tqqq3y), tqqq5y: fw(5, r.tqqq5y),
+        spxTt: tt(r.spx, L.spx), ndxTt: tt(r.ndx, L.ndx), tqqqTt: tt(tq, L.tqqq),
+        trendRegime: trendBy.get(d) ?? null,
+        ...(synth ? { tqqqSynthetic: true } : {}),
+      };
+    });
   }
 
   // Termómetro de hoy (BHT en vivo + bonus HY/LIQ/Oil): misma computeThermoDay que el
@@ -914,6 +927,14 @@ export class BacktestingService {
     const v = { px: S.dates.map((d, k) => S.px.tqqq[k] ?? m.get(d) ?? null), realFrom: P.s.tqqqRealFrom ?? null };
     this.strategyCache.set(ck, { S, P, v });
     return v;
+  }
+
+  /** Lo mismo como mapa fecha → precio (para la historia mensual y la tabla forward). */
+  private async tqqqExtendedMap(): Promise<{ map: PriceMap; realFrom: string | null }> {
+    const S = await this.strategySeries(), ext = await this.tqqqExtended();
+    const map: PriceMap = new Map();
+    S.dates.forEach((d, k) => { if (ext.px[k] != null) map.set(d, ext.px[k] as number); });
+    return { map, realFrom: ext.realFrom };
   }
 
   /** Interruptor de volatilidad de TQQQ por día (sobre QQQ de la ruta), en caché con la serie preparada. */

@@ -55,3 +55,13 @@ describe('bhtHistoryRows', () => {
     expect(bhtHistoryRows(d)).toEqual([{ month: '2026-11', date: '2026-11-13', value: 67.5, score: 67.5, perf: { spx: null, ndx: null, tqqq: null }, peak: { spx: null, ndx: null, tqqq: null }, yearsAgo: null }]);
   });
 });
+
+describe('TQQQ sintético en la historia mensual', () => {
+  it('pasa la marca a las filas del BHT y de los componentes', async () => {
+    const { bhtHistoryRows, orbHistoryRows } = await import('./orbHistory');
+    const data = [{ month: '2009-01', date: '2009-01-30', parts: { CAPE: { value: 15, score: 20, weight: 10 } }, bht: 35, perf: { spx: 600, ndx: 1300, tqqq: 9000 }, tqqqSynthetic: true }];
+    expect(bhtHistoryRows(data)[0].tqqqSynthetic).toBe(true);
+    expect(orbHistoryRows(data, 'CAPE')[0].tqqqSynthetic).toBe(true);
+    expect(bhtHistoryRows([{ ...data[0], tqqqSynthetic: undefined }])[0].tqqqSynthetic).toBeUndefined();
+  });
+});
