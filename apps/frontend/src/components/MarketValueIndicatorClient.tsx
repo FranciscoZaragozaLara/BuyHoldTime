@@ -757,8 +757,8 @@ export const MarketValueIndicatorClient: React.FC<MarketValueIndicatorClientProp
             <span><b style={{ color: TOKENS.caution }}>▲ Golden Cross</b> / <b className="text-slate-400">▼ Death Cross</b> {locale === 'es' ? 'SMA 50 cruza la SMA 200 del instrumento (el Death Cross solo con BHT ≥ 50: con BHT bajo llega tarde, cerca de los pisos)' : 'instrument 50-day SMA crosses its 200-day SMA (Death Cross only with BHT ≥ 50: with a low BHT it comes late, near bottoms)'}</span>
             {instrument === 'tqqq' && (
               <span><b style={{ color: SYNTH_COLOR }}>━ {locale === 'es' ? 'TQQQ sintético' : 'Synthetic TQQQ'}</b> {locale === 'es'
-                ? `antes de su inicio real (${daily?.tqqqRealFrom ?? '2010-02-11'}): 3× el rendimiento diario de QQQ menos el financiamiento (tasa a 3 meses + 0.47%) y la comisión de 0.95% anual; error de seguimiento ~3% anual contra el real 2010–2026. Ilustrativo, no son precios cotizados; las escaleras, el interruptor, Tranches y Drawdowns lo usan para simular desde 1999.`
-                : `before its real start (${daily?.tqqqRealFrom ?? '2010-02-11'}): 3× QQQ's daily return minus financing (3-month rate + 0.47%) and the 0.95% annual fee; ~3% annual tracking error against the real fund 2010–2026. Illustrative, not quoted prices; the ladders, the switch, Tranches and Drawdowns use it to simulate since 1999.`}</span>
+                ? `antes de su inicio real (${daily?.tqqqRealFrom ?? '2010-02-11'}): 3× el rendimiento diario del índice Nasdaq-100 menos el financiamiento (a la tasa de 3 meses) y la comisión de 0.95% anual, calibrado con el TQQQ real 2010–2026 (error de seguimiento ~3.5% anual). Ilustrativo, no son precios cotizados; las escaleras, el interruptor, Tranches y Drawdowns lo usan para simular desde 1999.`
+                : `before its real start (${daily?.tqqqRealFrom ?? '2010-02-11'}): 3× the Nasdaq-100 index daily return minus financing (at the 3-month rate) and the 0.95% annual fee, calibrated on the real fund 2010–2026 (~3.5% annual tracking error). Illustrative, not quoted prices; the ladders, the switch, Tranches and Drawdowns use it to simulate since 1999.`}</span>
             )}
             {instrument === 'tqqq' && (
               <span><b style={{ color: SWITCH_COLOR }}>▼ →QQQ / ▲ →TQQQ</b> {locale === 'es'
@@ -772,7 +772,7 @@ export const MarketValueIndicatorClient: React.FC<MarketValueIndicatorClientProp
             const i = dailyIdx.get(bhtPin.tip.d);
             if (i == null) return null;
             return <BhtHoverTip point={bhtPin.tip} bht={daily.bht?.[i] ?? null} trend={daily.trend?.[i] ?? null}
-              prices={[['S&P 500', daily.spx[i]], ['QQQ (Nasdaq-100)', daily.qqq?.[i]], ['TQQQ', daily.tqqq?.[i]]]} />;
+              prices={[['S&P 500', daily.spx[i]], ['QQQ (Nasdaq-100)', daily.qqq?.[i]], [daily.tqqqRealFrom && daily.dates[i] < daily.tqqqRealFrom ? (locale === 'es' ? 'TQQQ (sintético)' : 'TQQQ (synthetic)') : 'TQQQ', daily.tqqq?.[i]]]} />;
           })()}
           {bhtPin.pin && (
             <BhtDetailPopover

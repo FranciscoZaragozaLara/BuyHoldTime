@@ -198,8 +198,8 @@ export default function BhtTranchesView({ date, locale, initialRoute = 'qqq', ch
       <div className="text-[10px] uppercase tracking-wide font-bold" style={{ color: viewColor }}>{view === 'sell' ? t.sellTitle : t.title}</div>
       {r && r.tqqqSynthetic && ndx && (
         <div className="rounded-md border border-violet-400/40 bg-violet-400/10 px-2 py-1 text-[10px] leading-snug text-violet-200">◇ {es
-          ? 'Fecha anterior al inicio real de TQQQ (11-feb-2010): sus precios y P&L aquí son sintéticos (3× el rendimiento diario de QQQ menos financiamiento y comisión). Las señales son de QQQ, que sí cotizaba.'
-          : 'Date before TQQQ\'s real start (11-Feb-2010): its prices and P&L here are synthetic (3× QQQ\'s daily return minus financing and fees). The signals are QQQ\'s, which did trade.'}</div>
+          ? 'Fecha anterior al inicio real de TQQQ (11-feb-2010): sus precios y P&L aquí son sintéticos (3× el rendimiento diario del índice Nasdaq-100 menos financiamiento y comisión). Las señales son de QQQ, que sí cotizaba.'
+          : 'Date before TQQQ\'s real start (11-Feb-2010): its prices and P&L here are synthetic (3× the Nasdaq-100 index daily return minus financing and fees). The signals are QQQ\'s, which did trade.'}</div>
       )}
       {sw && <SwitchPanel sw={sw} es={es} fresh={fresh} />}
 

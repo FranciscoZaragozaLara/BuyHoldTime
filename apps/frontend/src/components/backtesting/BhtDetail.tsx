@@ -237,7 +237,7 @@ export function BhtDetailPopover({ hover, detail: detailIn, onLeave, onHold, liv
         {detail?.asOf && <div className="text-[11px] text-caution-300 mt-0.5">{ti('detailMarketClosed', { day: fmtDay(detail.asOf, loc) })}</div>}
         {/* Cotizaciones del día: precio, cambio diario (verde/rojo) y % desde el máximo (semáforo; máximo de 5 años si el ATH es más viejo). */}
         {detail?.prices && (() => {
-          const q = detail.quotes as Record<string, null | { price: number; change: number | null; fromHigh: number | null; high: number | null; highDate: string | null; window5y: boolean; fromBottom?: number | null; bottom?: number | null; bottomDate?: string | null }> | null | undefined;
+          const q = detail.quotes as Record<string, null | { price: number; change: number | null; fromHigh: number | null; high: number | null; highDate: string | null; window5y: boolean; fromBottom?: number | null; bottom?: number | null; bottomDate?: string | null; /** TQQQ antes de su inicio real (feb-2010). */ synthetic?: boolean }> | null | undefined;
           const fmtP = (v: number) => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
           const pct = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(2)}%`;
           const rows = ([['S&P 500', 'spx'], ['QQQ', 'qqq'], ['TQQQ', 'tqqq']] as const)
@@ -266,7 +266,7 @@ export function BhtDetailPopover({ hover, detail: detailIn, onLeave, onHold, liv
               <tbody>
                 {rows.map(({ k, price, qt }) => (
                   <tr key={k}>
-                    <td className="pr-4 text-[10px] uppercase tracking-wide text-slate-400 whitespace-nowrap">{k}</td>
+                    <td className="pr-4 text-[10px] uppercase tracking-wide text-slate-400 whitespace-nowrap">{k}{qt?.synthetic && <span className="normal-case tracking-normal text-violet-300" title={loc === 'es' ? 'TQQQ sintético: cotiza desde el 11-feb-2010; antes, 3× el rendimiento diario del índice Nasdaq-100 menos financiamiento y comisión (ilustrativo)' : 'Synthetic TQQQ: it trades since 11-Feb-2010; before, 3× the Nasdaq-100 index daily return minus financing and fees (illustrative)'}> {loc === 'es' ? '(sintético)' : '(synthetic)'}</span>}</td>
                     <td className="pr-4 text-right text-[12px] font-semibold text-slate-100">{fmtP(price!)}</td>
                     <td className="pr-4 text-right font-semibold" style={{ color: qt?.change == null ? undefined : qt.change > 0 ? TOKENS.favorable : qt.change < 0 ? TOKENS.risk : undefined }}>
                       {qt?.change == null ? '—' : pct(qt.change)}</td>

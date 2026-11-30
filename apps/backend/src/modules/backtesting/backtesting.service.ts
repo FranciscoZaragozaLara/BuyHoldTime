@@ -901,6 +901,19 @@ export class BacktestingService {
     return out.half === null && out.extraVote === null ? { error: 'not found' } : out;
   }
 
+  /** TQQQ real y, antes de su inicio, sintético (tqqq-synthetic.ts), alineado a las fechas de la serie de estrategia. */
+  private async tqqqExtended(): Promise<{ px: Array<number | null>; realFrom: string | null }> {
+    const S = await this.strategySeries();
+    const P = await this.trancheSeries('qqq');
+    const ck = 'tqqq:ext';
+    const hit = this.strategyCache.get<{ S: StrategySeries; P: PreparedTranches; v: { px: Array<number | null>; realFrom: string | null } }>(ck);
+    if (hit && hit.S === S && hit.P === P) return hit.v;
+    const m = new Map(P.s.dates.map((d, k) => [d, P.s.tqqqExt?.[k] ?? null] as const));
+    const v = { px: S.dates.map((d, k) => S.px.tqqq[k] ?? m.get(d) ?? null), realFrom: P.s.tqqqRealFrom ?? null };
+    this.strategyCache.set(ck, { S, P, v });
+    return v;
+  }
+
   /** Interruptor de volatilidad de TQQQ por día (sobre QQQ de la ruta), en caché con la serie preparada. */
   private switchDays(P: PreparedTranches): SwitchDay[] {
     const ck = 'tr:switch:qqq';
@@ -958,15 +971,11 @@ export class BacktestingService {
     if (hit) return hit;
     // TQQQ: antes de su inicio real (11-feb-2010), precios sintéticos (tqqq-synthetic.ts) para los episodios y el sistema.
     const S = await this.strategySeries();
-    const PQ = inst === 'tqqq' ? await this.trancheSeries('qqq') : null;
-    let series = S;
-    if (PQ?.s.tqqqExt) {
-      const ext = new Map(PQ.s.dates.map((d, k) => [d, PQ.s.tqqqExt![k]] as const));
-      series = { ...S, px: { ...S.px, tqqq: S.dates.map((d, k) => S.px.tqqq[k] ?? ext.get(d) ?? null) } };
-    }
+    const ext = inst === 'tqqq' ? await this.tqqqExtended() : null;
+    const series = ext ? { ...S, px: { ...S.px, tqqq: ext.px } } : S;
     const r = computeBhtDrawdowns(series, date, inst);
     if (!r) return { error: 'not found' };
-    if (PQ?.s.tqqqRealFrom && r.date < PQ.s.tqqqRealFrom) (r as any).synthetic = { realFrom: PQ.s.tqqqRealFrom };
+    if (ext?.realFrom && r.date < ext.realFrom) (r as any).synthetic = { realFrom: ext.realFrom };
     // Sistema real desde la fecha (mismas escaleras que la gráfica y Tranches): S&P 500 → VOO; QQQ y TQQQ → señales de QQQ.
     // TQQQ: mismas operaciones (fechas, reglas y fracciones de la ruta QQQ) aplicadas al precio real de TQQQ.
     try {
@@ -1031,19 +1040,25 @@ export class BacktestingService {
     const qqqClose = qqqRow ? Number(qqqRow.close) : null;
     // Tabla de cotizaciones del encabezado: precio, cambio diario y % desde el máximo (regla 5 años) por instrumento.
     let quotes: Record<'spx' | 'qqq' | 'tqqq', ReturnType<typeof dayQuote>> | null = null;
+    let tqqqSynth: number | null = null;
     try {
       await this.ensureStrategyFresh();
       const S = await this.strategySeries();
       const D = S.dates.indexOf(r.date.toISOString().slice(0, 10));
       if (D >= 0) {
         const qqq = dayQuote(S.dates, S.px.qqq, D);
-        quotes = { spx: dayQuote(S.dates, S.px.spx, D), qqq, tqqq: dayQuote(S.dates, S.px.tqqq, D, undefined, qqq?.bottomDate ?? null) };
+        // TQQQ antes de su inicio real: sintético y marcado (desde 2010 sigue con el real, como antes).
+        const ext = await this.tqqqExtended();
+        const synth = !!ext.realFrom && S.dates[D] < ext.realFrom;
+        const tq = dayQuote(S.dates, synth ? ext.px : S.px.tqqq, D, undefined, qqq?.bottomDate ?? null);
+        quotes = { spx: dayQuote(S.dates, S.px.spx, D), qqq, tqqq: tq && synth ? { ...tq, synthetic: true } as any : tq };
+        if (synth && tq) tqqqSynth = tq.price;
       }
     } catch {}
     return {
       date: r.date.toISOString().slice(0, 10), asOf, value: r.bhtValue, numerator, denominator, coverage: parts.length,
       // Cierres del día para el encabezado del hover: S&P 500, QQQ (Nasdaq-100, misma serie que la gráfica de /indicators) y TQQQ.
-      prices: { spx: r.spx ?? null, qqq: qqqClose, tqqq: r.tqqq ?? null },
+      prices: { spx: r.spx ?? null, qqq: qqqClose, tqqq: r.tqqq ?? tqqqSynth, ...(tqqqSynth != null && r.tqqq == null ? { tqqqSynthetic: true } : {}) },
       quotes,
       // Régimen tendencial del S&P 500 ese día (cierre vs SMA 50/200).
       trend: th?.trendRegime ? { regime: th.trendRegime, sma50: th.spxSma50, sma200: th.spxSma200, close: r.spx ?? null } : null,

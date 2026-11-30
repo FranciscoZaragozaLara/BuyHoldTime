@@ -11,7 +11,7 @@ import { CREDIT_BASE, creditFromBaa } from './thermo-history';
 import { spliceSeries } from '../market-data/valuation-daily';
 import { withProvisional } from './provisional-series';
 
-import { synthTqqq } from './tqqq-synthetic';
+import { synthTqqqAuto } from './tqqq-synthetic';
 export type TrancheRoute = 'voo' | 'qqq';
 /** Corrección sectorial (solo cae el Nasdaq y el S&P no confirma): T1 a medio tamaño o con un voto extra. */
 export type SectorRule = 'half' | 'extraVote';
@@ -600,14 +600,14 @@ type Rows = Array<{ d: string; v: unknown }>;
 export async function loadTrancheSeries(query: (sql: string) => Promise<Rows>): Promise<TrancheSeries> {
   const toMap = (r: Rows) => new Map(r.filter((x) => x.v != null).map((x) => [x.d, Number(x.v)] as [string, number]));
   const md = (t: string) => query(`SELECT date::text AS d, close AS v FROM bt_market_data WHERE ticker = '${t}' AND date >= '1989-01-01'`).then(toMap);
-  const [spx, vixF, vixY, vix3m, oasBaa, tqqq, qOld, qNew, capeD, capeM, bht, rate3m] = await Promise.all([
+  const [spx, vixF, vixY, vix3m, oasBaa, tqqq, qOld, qNew, capeD, capeM, bht, rate3m, ndx] = await Promise.all([
     md('^GSPC'), md('VIXCLS'), md('^VIX'), md('^VIX3M'), md(CREDIT_BASE), md('TQQQ'),
     query(`SELECT h.date::text AS d, h.close AS v FROM historical_prices h JOIN tickers t ON t.id = h.ticker_id WHERE t.symbol = 'QQQ'`).then(toMap),
     md('QQQ'),
     query(`SELECT date::text AS d, cape AS v FROM bt_shiller_daily`).then(toMap),
     query(`SELECT h.date::text AS d, h.value AS v FROM indicator_histories h JOIN indicators i ON i.id = h.indicator_id WHERE i.key = 'schiller_pe'`).then(toMap),
     query(`SELECT date::text AS d, value AS v FROM bt_thermo_history`).then(toMap),
-    md('DGS3MO'),
+    md('DGS3MO'), md('^NDX'),
   ]);
   const vix = withProvisional(vixF, vixY);
   const oas = creditFromBaa(oasBaa)!; // serie de crédito del modelo (1.913477 × BAA10Y)
@@ -619,7 +619,7 @@ export async function loadTrancheSeries(query: (sql: string) => Promise<Rows>): 
   const lastM = [...monthly.keys()].sort().pop() ?? '';
   for (const [d, v] of [...capeD].sort((a, b) => a[0].localeCompare(b[0]))) if (d.slice(0, 7) > lastM) monthly.set(d.slice(0, 7), v);
   const at = (m: Map<string, number>) => dates.map((d) => m.get(d) ?? null);
-  const ext = synthTqqq(dates, at(qqq), at(rate3m), at(tqqq));
+  const ext = synthTqqqAuto(dates, at(ndx), at(qqq), at(rate3m), at(tqqq));
   return { dates, spx: at(spx), qqq: at(qqq), tqqq: at(tqqq), tqqqExt: ext.px, tqqqRealFrom: ext.realFrom, bht: at(bht), vix: at(vix), vix3m: at(vix3m), oas: at(oas), cape: at(capeD), capeMedian20: capeMedian20(dates, monthly) };
 }
 
