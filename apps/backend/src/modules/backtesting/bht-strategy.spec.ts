@@ -13,6 +13,18 @@ describe('computeBhtStrategy', () => {
   const spx = Array.from({ length: n }, (_, k) => 100 + k);
   const s = series(bht, spx);
 
+  test('TQQQ antes de su inicio real: comprar y mantener con el precio sintético, marcado', () => {
+    const real = spx.map((_, k) => (k >= 48 ? 10 + k : null));          // TQQQ real desde 2004-01
+    const ext = spx.map((_, k) => (k >= 48 ? 10 + k : 5 + k / 2));      // sintético antes
+    const s2: StrategySeries = { ...s, px: { ...s.px, tqqq: real }, tqqqExt: ext, tqqqRealFrom: s.dates[48] };
+    const before = computeBhtStrategy(s2, '2001-01-01', 'spx')!.sinceDate.tqqq;
+    expect(before).toMatchObject({ buyPrice: 11, lastPrice: 105, synthetic: true });
+    const after = computeBhtStrategy(s2, '2005-01-01', 'spx')!.sinceDate.tqqq;
+    expect(after.buyPrice).toBe(70);
+    expect(after.synthetic).toBeUndefined();
+    expect(computeBhtStrategy(s, '2001-01-01', 'spx')!.sinceDate.tqqq.buyPrice).toBeNull(); // sin serie extendida, como antes
+  });
+
   test('rango ±2 y frecuencia', () => {
     const r = computeBhtStrategy(s, '2000-01-01', 'spx')!;
     expect(r.range).toEqual([61, 65]);

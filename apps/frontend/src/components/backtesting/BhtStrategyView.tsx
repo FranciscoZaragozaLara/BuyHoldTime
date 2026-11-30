@@ -25,6 +25,8 @@ type Result = {
   sinceDate?: Record<Instrument, {
     buyPrice: number | null; lastPrice: number | null; lastDate: string | null; years: number | null; totalPct: number | null; cagrPct: number | null;
     peak?: { price: number; date: string; bht: number | null; years: number; totalPct: number; cagrPct: number | null } | null;
+    /** TQQQ comprado antes de su inicio real (11-feb-2010): precio sintético. */
+    synthetic?: boolean;
   }>;
   peak: { n: number; avgPct: number | null; avgDays: number | null; nominal: number | null; date: string | null };
 };
@@ -41,6 +43,11 @@ function fetchStrategy(date: string, inst: Instrument, win: Win) {
 }
 
 const INST: Record<Instrument, string> = { spx: 'S&P 500', qqq: 'QQQ (Nasdaq-100)', tqqq: 'TQQQ' };
+/** TQQQ antes de su inicio real: precio sintético (backend tqqq-synthetic.ts). */
+const SYNTH_TIP = {
+  es: 'TQQQ cotiza desde el 11-feb-2010; antes, sintético: 3× el rendimiento diario del índice Nasdaq-100 menos financiamiento y comisión (ilustrativo).',
+  en: 'TQQQ trades since 11-Feb-2010; before, synthetic: 3× the Nasdaq-100 index daily return minus financing and fees (illustrative).',
+};
 const money = (v: number | null) => (v == null ? '—' : v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const pctTxt = (v: number | null, d = 1) => (v == null ? '—' : `${v > 0 ? '+' : ''}${v.toFixed(d)}%`);
 const pctCls = (v: number | null) => (v == null ? 'text-slate-500' : v >= 0 ? 'text-favorable-300' : 'text-risk-300');
@@ -260,7 +267,7 @@ export default function BhtStrategyView({ date, locale, adviceLabel, adviceText 
                     const x = r.sinceDate![k];
                     return (
                       <tr key={k} className={`border-b border-slate-800/60 ${k === inst ? 'bg-slate-800/40' : ''}`}>
-                        <td className="py-[1px] text-slate-300">{INST[k]}</td>
+                        <td className="py-[1px] text-slate-300">{INST[k]}{x.synthetic && <span className="text-violet-300" title={locale === 'es' ? SYNTH_TIP.es : SYNTH_TIP.en}> {locale === 'es' ? '(sintético)' : '(synthetic)'}</span>}</td>
                         <td className="text-right text-slate-300">{money(x.buyPrice)}</td>
                         <td className="text-right text-slate-100" title={x.lastDate ?? ''}>{money(x.lastPrice)}</td>
                         <td className="text-right text-slate-500">{x.years != null ? x.years.toFixed(1) : '—'}</td>
@@ -287,7 +294,7 @@ export default function BhtStrategyView({ date, locale, adviceLabel, adviceText 
                     const pk = x.peak;
                     return (
                       <tr key={k} className={`border-b border-slate-800/60 ${k === inst ? 'bg-slate-800/40' : ''}`}>
-                        <td className="py-[1px] text-slate-300">{INST[k]}</td>
+                        <td className="py-[1px] text-slate-300">{INST[k]}{x.synthetic && <span className="text-violet-300" title={locale === 'es' ? SYNTH_TIP.es : SYNTH_TIP.en}> {locale === 'es' ? '(sintético)' : '(synthetic)'}</span>}</td>
                         <td className="text-right text-slate-300">{money(x.buyPrice)}</td>
                         {pk ? (
                           <>

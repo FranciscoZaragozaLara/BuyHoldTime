@@ -829,7 +829,9 @@ export class BacktestingService {
     await this.ensureStrategyFresh();
     const hit = this.strategyCache.get(key);
     if (hit) return hit;
-    const r = computeBhtStrategy(await this.strategySeries(), date, inst, win);
+    // TQQQ sintético antes de 2010 para «comprar y mantener» / «vender en el pico».
+    const ext = await this.tqqqExtended();
+    const r = computeBhtStrategy({ ...(await this.strategySeries()), tqqqExt: ext.px, tqqqRealFrom: ext.realFrom }, date, inst, win);
     if (!r) return { error: 'not found' };
     this.strategyCache.set(key, r);
     return r;

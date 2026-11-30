@@ -14,6 +14,10 @@ export type StrategySeries = {
   dates: string[]; bht: (number | null)[]; px: Record<Instrument, (number | null)[]>;
   /** Régimen tendencial del S&P 500 de cada día (UPTREND · PULLBACK · REBOUND · DOWNTREND). */
   trend?: (string | null)[];
+  /** TQQQ real y, antes de su inicio, sintético (tqqq-synthetic.ts): solo para «comprar y mantener» y «vender en el
+   *  pico» (la matriz y los promedios por rango siguen con el real). */
+  tqqqExt?: (number | null)[];
+  tqqqRealFrom?: string | null;
 };
 
 /** Bandas del semáforo (5) y regímenes, en orden de riesgo. */
@@ -75,6 +79,8 @@ export type StrategyResult = {
     buyPrice: number | null; lastPrice: number | null; lastDate: string | null; years: number | null; totalPct: number | null; cagrPct: number | null;
     /** Vendiendo en el precio más alto desde la compra (null si nunca superó el precio de compra). */
     peak: { price: number; date: string; bht: number | null; years: number; totalPct: number; cagrPct: number | null } | null;
+    /** TQQQ comprado antes de su inicio real: precio de compra sintético. */
+    synthetic?: boolean;
   }>;
   peak: { n: number; avgPct: number | null; avgDays: number | null; nominal: number | null; date: string | null };
 };
@@ -144,7 +150,8 @@ export function computeBhtStrategy(s: StrategySeries, date: string, instrument: 
   // 3) Comprar en la fecha y mantener hasta el último cierre disponible, para cada instrumento.
   const sinceDate = {} as StrategyResult['sinceDate'];
   for (const inst of ['spx', 'qqq', 'tqqq'] as Instrument[]) {
-    const p = s.px[inst];
+    const synth = inst === 'tqqq' && !!s.tqqqExt && !!s.tqqqRealFrom && s.dates[i] < s.tqqqRealFrom;
+    const p = synth ? s.tqqqExt! : s.px[inst];
     const p0 = p[i] ?? null;
     let k = last;
     while (k > i && p[k] == null) k--;
@@ -165,7 +172,7 @@ export function computeBhtStrategy(s: StrategySeries, date: string, instrument: 
     sinceDate[inst] = {
       buyPrice: p0, lastPrice: pN ?? null, lastDate: pN != null ? s.dates[k] : null,
       years: yrs, totalPct: total, cagrPct: yrs != null && yrs >= 1 ? cagr(total, yrs) : null,
-      peak,
+      peak, ...(synth ? { synthetic: true } : {}),
     };
   }
 
