@@ -2,6 +2,8 @@
 import { getApiBase } from '@/lib/apiBase';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
 import { useAuth, UserRole } from '@/context/AuthContext';
 import { Layout } from '@/components/Layout';
 import { DataOpsCard } from '@/components/admin/DataOpsCard';
@@ -31,6 +33,7 @@ interface UserData {
 
 export default function AdminPage() {
   const { user, role, token, loading: authLoading } = useAuth();
+  const locale = (useParams() as { locale?: string })?.locale ?? "es";
   const [activeTab, setActiveTab] = useState<'tickers' | 'users'>('tickers');
 
   const [tickers, setTickers] = useState<TickerData[]>([]);
@@ -155,6 +158,12 @@ export default function AdminPage() {
             </p>
           </div>
 
+          <div className="flex flex-wrap gap-2 self-start md:self-auto">
+          {/* Simulador de estrategias: vive aquí mientras no sea público. */}
+          <Link href={`/${locale}/admin/backtesting`} className="flex items-center gap-2 px-4 py-2 rounded-xl bg-accent-500/10 hover:bg-accent-500/20 border border-accent-500/30 text-accent-300 text-xs font-bold transition">
+            <BarChart2 size={14} />
+            <span>Simulador (backtesting)</span>
+          </Link>
           <button
             onClick={fetchData}
             disabled={loading}
@@ -163,6 +172,7 @@ export default function AdminPage() {
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
             <span>Actualizar Datos</span>
           </button>
+          </div>
         </div>
 
         {error && (

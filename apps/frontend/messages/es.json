@@ -763,7 +763,9 @@
     },
     "bonusNone": "sin ajuste",
     "thermoUnavailable": "El termómetro no está disponible en este momento.",
-    "marketTitle": "Mercado hoy"
+    "marketTitle": "Mercado hoy",
+    "calcTitle": "¿Cuánto puede crecer tu inversión?",
+    "calcSubtitle": "Calcula el efecto del interés compuesto: un monto inicial, aportes mensuales y el rendimiento anual que esperas. Como referencia, el S&P 500 ha rendido ~10% anual en el largo plazo (con años negativos en el camino)."
   },
   "Footer": {
     "description": "Plataforma educativa de análisis bursátil que combina indicadores macroeconómicos, CAPE de Shiller, razones P/E, historial de EPS y puntuaciones algorítmicas para estudiar el mercado con visión de largo plazo.",
@@ -772,6 +774,7 @@
     "toolCape": "Indicador CAPE de Shiller",
     "toolValue": "Indicadores de valuación del mercado",
     "toolMargin": "Modelo de deuda en margen",
+    "toolCalc": "Calculadora de interés compuesto",
     "popular": "Análisis populares",
     "stockLink": "{symbol}: análisis y razón P/E",
     "etfs": "ETFs e índices",

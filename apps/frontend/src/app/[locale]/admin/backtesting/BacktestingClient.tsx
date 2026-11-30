@@ -356,7 +356,7 @@ export function BacktestingClient({ initialStrategies, initialRuns }: { initialS
   useEffect(() => {
     const tab = new URLSearchParams(window.location.search).get('tab');
     // El historial diario (antes pestaña "Indicadores") vive ahora en la página de indicadores.
-    if (tab === 'indicadores') { window.location.replace(`${window.location.pathname.replace(/\/backtesting.*$/, '')}/indicators#historial`); return; }
+    if (tab === 'indicadores') { window.location.replace(`${window.location.pathname.replace(/\/admin\/backtesting.*$/, '')}/indicators#historial`); return; }
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (tab === 'estrategias' || tab === 'indicadores' || tab === 'calculadora' || tab === 'regimes') setActiveTab(tab);
   }, []);

@@ -763,7 +763,9 @@
     },
     "bonusNone": "no adjustment",
     "thermoUnavailable": "The thermometer is not available right now.",
-    "marketTitle": "Market today"
+    "marketTitle": "Market today",
+    "calcTitle": "How much can your investment grow?",
+    "calcSubtitle": "See compound interest at work: an initial amount, monthly contributions and the annual return you expect. For reference, the S&P 500 has returned ~10% a year over the long run (with down years along the way)."
   },
   "Footer": {
     "description": "An educational market analysis platform combining macroeconomic indicators, Shiller PE (CAPE), P/E ratios, EPS history, and algorithmic scoring to study the market with a long-term view.",
@@ -772,6 +774,7 @@
     "toolCape": "Shiller PE (CAPE) Indicator",
     "toolValue": "Market Value Indicators",
     "toolMargin": "Margin Debt Model",
+    "toolCalc": "Compound interest calculator",
     "popular": "Popular Analysis",
     "stockLink": "{symbol} Stock Analysis & P/E Ratio",
     "etfs": "ETFs & Indexes",

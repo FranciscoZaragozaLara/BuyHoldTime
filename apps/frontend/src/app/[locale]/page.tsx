@@ -9,6 +9,7 @@ import { JsonLd } from '@/components/JsonLd';
 import { getTickers, getLatestMarketValue, getMarketSeries, getCapeSeries, getThermoLive, Ticker } from '@/services/api';
 import { HomeThermoCard } from '@/components/home/HomeThermoCard';
 import { HomeThermoParts } from '@/components/home/HomeThermoParts';
+import { HomeCalculator } from '@/components/home/HomeCalculator';
 import { indicatorsHref } from '@/lib/homeThermo';
 import { RiskDisclaimer } from '@/components/RiskDisclaimer';
 import { TOKENS } from '@/lib/designTokens';
@@ -281,6 +282,17 @@ export default async function HomePage({
           <RiskDisclaimer variant="signal" />
         </section>
         )}
+
+        {/* Calculadora de interés compuesto: herramienta de largo plazo después de los datos del día y antes de la
+            suscripción (enlace del pie: #calculadora). */}
+        <section id="calculadora" className="flex flex-col gap-4 scroll-mt-24">
+          <div>
+            <h2 className="text-xl font-bold tracking-tight text-white">{t('calcTitle')}</h2>
+            <p className="text-sm text-slate-500 mt-1 max-w-3xl">{t('calcSubtitle')}</p>
+          </div>
+          <HomeCalculator />
+          <RiskDisclaimer variant="short" />
+        </section>
 
         {/* Newsletter Subscription */}
         <section className="flex justify-center py-6">

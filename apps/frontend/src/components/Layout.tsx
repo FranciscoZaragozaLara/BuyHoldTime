@@ -29,7 +29,6 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
     { name: t('home'), path: `/${locale}`, icon: <Compass size={18} /> },
     { name: t('prices'), path: `/${locale}/prices`, icon: <TrendingUp size={18} /> },
     { name: t('indicators'), path: `/${locale}/indicators`, icon: <BarChart3 size={18} /> },
-    { name: t('backtester'), path: `/${locale}/backtesting`, icon: <Briefcase size={18} /> },
     ...(role === 'ADMIN' ? [{ name: 'Admin', path: `/${locale}/admin`, icon: <Briefcase size={18} /> }] : []),
     // Laboratorio Canary & Phoenix (experimental): solo administradores.
     ...(role === 'ADMIN' ? [{ name: locale === 'es' ? 'Laboratorio' : 'Lab', path: `/${locale}/lab`, icon: <FlaskConical size={18} /> }] : []),
@@ -232,6 +231,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                   { label: tFooter('toolCape'), path: `/${locale}/indicators` },
                   { label: tFooter('toolValue'), path: `/${locale}/indicators` },
                   { label: tFooter('toolMargin'), path: `/${locale}/indicators#apalancamiento` },
+                  { label: tFooter('toolCalc'), path: `/${locale}#calculadora` },
                 ].map(({ label, path }) => (
                   <li key={label}>
                     <Link href={path} className="hover:text-accent-400 transition text-[11px]">

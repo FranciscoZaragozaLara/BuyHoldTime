@@ -2,31 +2,20 @@
 import { useState, useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import { futureValue, growthByYear } from '@/lib/compound';
 
-export function CalculatorPanel() {
+/** compact (home): sin el encabezado propio (lo pone la sección) y con el desglose año por año plegado. */
+export function CalculatorPanel({ compact = false }: { compact?: boolean } = {}) {
   const t = useTranslations('Backtesting');
+  const [showTable, setShowTable] = useState(!compact);
   const [amount, setAmount] = useState('10000');
   const [years, setYears] = useState('10');
   const [cagr, setCagr] = useState('10');
   const [monthly, setMonthly] = useState('0');
 
+  // Misma fórmula para la tarjeta, la tabla y la gráfica (lib/compound.ts).
   const result = useMemo(() => {
-    const P = parseFloat(amount) || 0;
-    const n = parseFloat(years) || 0;
-    const r = (parseFloat(cagr) || 0) / 100;
-    const pmt = parseFloat(monthly) || 0;
-    if (n <= 0) return { final: P, gain: 0, totalInvested: P, perf: 0, multiple: P > 0 ? 1 : 0 };
-    const finalLump = P * Math.pow(1 + r, n);
-    let finalAnnuity = 0;
-    if (pmt > 0 && r > 0) {
-      const monthlyRate = Math.pow(1 + r, 1 / 12) - 1;
-      const months = n * 12;
-      finalAnnuity = pmt * ((Math.pow(1 + monthlyRate, months) - 1) / monthlyRate);
-    } else if (pmt > 0) {
-      finalAnnuity = pmt * n * 12;
-    }
-    const final = finalLump + finalAnnuity;
-    const totalInvested = P + pmt * n * 12;
+    const { value: final, invested: totalInvested } = futureValue(parseFloat(amount) || 0, parseFloat(years) || 0, parseFloat(cagr) || 0, parseFloat(monthly) || 0);
     const perf = totalInvested > 0 ? (final / totalInvested - 1) * 100 : 0;
     const multiple = totalInvested > 0 ? final / totalInvested : 0;
     return { final, gain: final - totalInvested, totalInvested, perf, multiple };
@@ -49,47 +38,23 @@ export function CalculatorPanel() {
   }, [baseCagr]);
 
   const rows = useMemo(() => {
-    const P = parseFloat(amount) || 0;
-    const totalN = Math.max(0, Math.floor(parseFloat(years) || 0));
-    const r = baseCagr / 100;
-    const pmt = parseFloat(monthly) || 0;
-    const monthlyRate = r > -0.99 ? Math.pow(1 + r, 1 / 12) - 1 : 0;
-    const out: any[] = [];
-    for (let y = 1; y <= totalN; y++) {
-      const finalLump = P * Math.pow(1 + r, y);
-      let finalAnnuity = 0;
-      if (pmt > 0) {
-        if (Math.abs(r) > 0.0001) finalAnnuity = pmt * ((Math.pow(1 + monthlyRate, y * 12) - 1) / monthlyRate);
-        else finalAnnuity = pmt * y * 12;
-      }
-      const final = finalLump + finalAnnuity;
-      const invested = P + pmt * y * 12;
-      const gain = final - invested;
-      const perf = invested > 0 ? (final / invested - 1) * 100 : 0;
-      const multiple = invested > 0 ? final / invested : 0;
+    const P = parseFloat(amount) || 0, pmt = parseFloat(monthly) || 0;
+    return growthByYear(P, parseFloat(years) || 0, baseCagr, pmt).map((g) => {
       const altFinals: Record<string, number> = {};
-      altRates.forEach((ar, idx) => {
-        const ra = ar / 100;
-        const mRa = ra > -0.99 ? Math.pow(1 + ra, 1 / 12) - 1 : 0;
-        const lumpA = P * Math.pow(1 + ra, y);
-        let annA = 0;
-        if (pmt > 0) {
-          if (Math.abs(ra) > 0.0001) annA = pmt * ((Math.pow(1 + mRa, y * 12) - 1) / mRa);
-          else annA = pmt * y * 12;
-        }
-        altFinals[`alt${idx}`] = lumpA + annA;
-      });
-      out.push({ y, invested, final, gain, perf, multiple, ...altFinals });
-    }
-    return out;
+      altRates.forEach((ar, idx) => { altFinals[`alt${idx}`] = futureValue(P, g.year, ar, pmt).value; });
+      return { y: g.year, invested: g.invested, final: g.value, gain: g.gain, perf: g.perfPct, multiple: g.multiple, ...altFinals } as any;
+    });
   }, [amount, years, baseCagr, monthly, altRates]);
 
   return (
-    <div className="space-y-6">
+    // flex con order: en la home la gráfica va antes que el desglose (plegado).
+    <div className="flex flex-col gap-6">
+      {!compact && (
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-6">
         <h3 className="font-semibold text-slate-100 text-lg">{t('calculator.title')}</h3>
         <p className="text-xs text-slate-500 mt-1">{t('calculator.subtitle')}</p>
       </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 space-y-4">
@@ -153,7 +118,13 @@ export function CalculatorPanel() {
         </div>
       </div>
 
-      <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+      {compact && !showTable && rows.length > 0 && (
+        <button type="button" onClick={() => setShowTable(true)} className="order-last w-full py-2 rounded-xl border border-slate-800 bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-slate-300 transition">
+          {t('calculator.breakdownTitle')} ▾
+        </button>
+      )}
+      {showTable && (
+      <div className={`bg-slate-900 border border-slate-800 rounded-xl p-4 ${compact ? 'order-last' : ''}`}>
         <h4 className="font-semibold text-slate-100 mb-3">{t('calculator.breakdownTitle')}</h4>
         <p className="text-xs text-slate-500 mb-3">{t('calculator.breakdownSubtitle')}</p>
         <div className="overflow-x-auto overflow-y-auto max-h-[420px] border border-slate-900 rounded-xl">
@@ -196,6 +167,7 @@ export function CalculatorPanel() {
           </table>
         </div>
       </div>
+      )}
 
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
         <h4 className="font-semibold text-slate-100 mb-3">{t('calculator.chartTitle')}</h4>
