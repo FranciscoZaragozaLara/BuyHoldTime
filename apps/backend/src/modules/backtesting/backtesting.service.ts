@@ -11,7 +11,7 @@ import { computeBhtStrategy, type Instrument as StrategyInstrument, type SampleW
 import { computeBhtDrawdowns } from './bht-drawdowns';
 import { NET_RULE, computeReentry, simulateReentry, systemSince, type SystemSwitch } from './reentry';
 import { CHEAP_WARNING, switchStateAt, volSwitch, type SwitchDay } from './tqqq-switch';
-import { cagrOf, meanOf, monthlyReturns } from './compound-reference';
+import { bhtBandForward, cagrOf, meanOf, monthlyReturns, windowCagr } from './compound-reference';
 import { dayQuote } from './day-quotes';
 import { computeSellTranches, computeTranches, loadTrancheSeries, prepareTranches, t1NearStreaks, type PreparedTranches, type SectorRule, type SellEvent, type BuyEvent, type T1NearEvent, type TrancheRoute, type TrancheSeries, type TranchesResult } from './tranches';
 import { liveTrend } from './trend-regime';
@@ -946,7 +946,21 @@ export class BacktestingService {
     const S = await this.strategySeries();
     const qqq = S.dates.map((d, k) => ({ d, v: S.px.qqq[k] as number })).filter((p) => p.v != null && p.d >= '1999-03-10');
     const { months, returns } = monthlyReturns(spy);
+    // Tabla de referencias por instrumento: CAGR de toda su historia, 10 y 5 años, y el CAGR de los 5 años siguientes
+    // según el BHT del día de compra (barato < 50, medio 50–69, caro ≥ 70). TQQQ: sintético antes de 2010.
+    const ext = await this.tqqqExtended();
+    const spyBy = new Map(spy.map((p) => [p.d, p.v]));
+    const inst = (px: Array<number | null>, synthUntil: string | null = null) => {
+      const pts = S.dates.map((d, k) => ({ d, v: px[k] as number })).filter((p) => p.v != null);
+      return { from: pts[0]?.d ?? null, all: windowCagr(pts, null), y10: windowCagr(pts, 10), y5: windowCagr(pts, 5), bht: bhtBandForward(S.dates, S.bht, px, 5), synthUntil };
+    };
+    const instruments = {
+      spx: inst(S.dates.map((d) => spyBy.get(d) ?? null)),
+      ndx: inst(S.px.qqq.map((v, k) => (S.dates[k] >= '1999-03-10' ? v : null))),
+      tqqq: inst(ext.px.map((v, k) => (S.dates[k] >= '1999-03-10' ? v : null)), ext.realFrom),
+    };
     const out = {
+      instruments,
       spx: { ...cagrOf(spy), source: 'SPY con dividendos reinvertidos', months, returns: returns.map((r) => Math.round(r * 1e6) / 1e6) },
       ndx: cagrOf(qqq),
       bond10y: { avg: meanOf(dgs10), from: dgs10[0]?.d ?? null },

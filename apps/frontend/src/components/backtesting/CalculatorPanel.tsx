@@ -10,7 +10,11 @@ import { getApiBase } from '@/lib/apiBase';
 import { TOKENS } from '@/lib/designTokens';
 import { fmtCompactMoney, fmtMoney, futureValue, growthByYear, historicalRange, milestones, realValue } from '@/lib/compound';
 
+type Cagr = { cagr: number | null; from: string | null; to?: string | null };
+type BandStat = { cagr: number | null; median: number | null; n: number };
+type InstrumentRef = { from: string | null; all: Cagr; y10: Cagr; y5: Cagr; bht: { cheap: BandStat; mid: BandStat; expensive: BandStat }; synthUntil: string | null };
 type Reference = {
+  instruments?: { spx: InstrumentRef; ndx: InstrumentRef; tqqq: InstrumentRef };
   spx: { cagr: number | null; from: string | null; months: string[]; returns: number[] };
   ndx: { cagr: number | null; from: string | null };
   bond10y: { avg: number | null; from: string | null };
@@ -28,6 +32,11 @@ const T = {
     title: 'Calculadora de interés compuesto', subtitle: 'Estima cuánto puede crecer tu inversión con aportes constantes y crecimiento compuesto.',
     presets: 'Rendimiento de referencia', spx: 'S&P 500', ndx: 'Nasdaq-100', bonds: 'Bono a 10 años', conservative: 'Conservador',
     since: (y: string) => `desde ${y}`, presetNote: 'Promedios históricos anuales: en el camino hubo años con caídas de 30–50%.',
+    tableTitle: 'Rendimiento anual (CAGR) que tuvieron · toca uno para usarlo', colHist: 'Historia', col10: '10 años', col5: '5 años',
+    bhtCheap: 'BHT barato', bhtMid: 'BHT medio', bhtExp: 'BHT caro', bhtGroup: 'Si compraste con el BHT…', others: 'Otros:',
+    tableNote: 'Historia, 10 y 5 años: CAGR hasta hoy. BHT: CAGR promedio de los 5 años siguientes a comprar con el BHT barato (< 50), medio (50–69) o caro (≥ 70). S&P 500 con dividendos (SPY); Nasdaq-100 con QQQ desde 1999; TQQQ sintético antes de 2010 (◇).',
+    bhtLong: (y: number) => `Ojo: los rendimientos por BHT son los de los 5 años siguientes a la compra. A ${y} años el BHT pasa por otras bandas y el rendimiento suele acercarse al promedio de toda la historia; proyectarlo ${y} años lo exagera.`,
+    tqqqWarn: 'TQQQ es apalancado 3×: un rendimiento constante oculta caídas de −80% o más (2000–02, 2008, 2022) que pueden borrar años de ganancias. El resultado real depende mucho de cuándo entras y sales.',
     initial: 'Monto inicial', monthly: 'Aporte mensual', years: 'Plazo', yearsUnit: 'años', rate: 'Rendimiento anual esperado',
     sentence: (p: string, m: string, y: number, r: string, v: string, inv: string, g: string) =>
       <>Si inviertes <b>{p}</b>{m ? <> y aportas <b>{m}</b> al mes</> : null} durante <b>{y} años</b> al <b>{r}</b> anual, tendrías alrededor de <b className="text-accent-300">{v}</b>: <b>{inv}</b> los pusiste tú y <b className="text-favorable-300">{g}</b> los generó el interés compuesto.</>,
@@ -51,6 +60,11 @@ const T = {
     title: 'Compound interest calculator', subtitle: 'Estimate how much your investment can grow with steady contributions and compounding.',
     presets: 'Reference return', spx: 'S&P 500', ndx: 'Nasdaq-100', bonds: '10-year bond', conservative: 'Conservative',
     since: (y: string) => `since ${y}`, presetNote: 'Historical annual averages: along the way there were years with 30–50% drops.',
+    tableTitle: 'Annual return (CAGR) they had · tap one to use it', colHist: 'History', col10: '10 years', col5: '5 years',
+    bhtCheap: 'BHT cheap', bhtMid: 'BHT mid', bhtExp: 'BHT expensive', bhtGroup: 'If you bought with the BHT…', others: 'Others:',
+    tableNote: 'History, 10 and 5 years: CAGR to today. BHT: average CAGR over the 5 years after buying with the BHT cheap (< 50), mid (50–69) or expensive (≥ 70). S&P 500 with dividends (SPY); Nasdaq-100 via QQQ since 1999; TQQQ synthetic before 2010 (◇).',
+    bhtLong: (y: number) => `Note: the BHT returns are those of the 5 years after buying. Over ${y} years the BHT moves through other bands and the return tends toward the full-history average; projecting it for ${y} years overstates it.`,
+    tqqqWarn: 'TQQQ is 3× leveraged: a constant return hides drops of −80% or more (2000–02, 2008, 2022) that can wipe out years of gains. The real outcome depends heavily on when you get in and out.',
     initial: 'Initial amount', monthly: 'Monthly contribution', years: 'Horizon', yearsUnit: 'years', rate: 'Expected annual return',
     sentence: (p: string, m: string, y: number, r: string, v: string, inv: string, g: string) =>
       <>If you invest <b>{p}</b>{m ? <> and add <b>{m}</b> a month</> : null} for <b>{y} years</b> at <b>{r}</b> a year, you would have about <b className="text-accent-300">{v}</b>: you put in <b>{inv}</b> and compounding generated <b className="text-favorable-300">{g}</b>.</>,
@@ -111,6 +125,9 @@ export function CalculatorPanel({ compact = false }: { compact?: boolean } = {})
   const [infl, setInfl] = useState(3);
   const [showTable, setShowTable] = useState(!compact);
   const [ref, setRef] = useState<Reference | null>(null);
+  /** Celda de la tabla de referencias elegida (se borra al mover el rendimiento a mano). */
+  const [pick, setPick] = useState<string | null>(null);
+  const choose = (key: string, r: number) => { setPick(key); setRate(Math.round(r * 10) / 10); };
   useEffect(() => {
     let alive = true;
     loadReference().then((r) => { if (!alive || !r) return; setRef(r); if (r.inflation.cagr != null) setInfl(Math.round(r.inflation.cagr * 10) / 10); });
@@ -120,8 +137,9 @@ export function CalculatorPanel({ compact = false }: { compact?: boolean } = {})
   const presets = useMemo(() => {
     const y = (d: string | null) => (d ? d.slice(0, 4) : '');
     const list: Array<{ key: string; label: string; rate: number; note?: string }> = [];
-    if (ref?.spx.cagr != null) list.push({ key: 'spx', label: t.spx, rate: Math.round(ref.spx.cagr * 10) / 10, note: t.since(y(ref.spx.from)) });
-    if (ref?.ndx.cagr != null) list.push({ key: 'ndx', label: t.ndx, rate: Math.round(ref.ndx.cagr * 10) / 10, note: t.since(y(ref.ndx.from)) });
+    // Sin la tabla por instrumento (API anterior): los botones simples del S&P 500 y el Nasdaq-100.
+    if (!ref?.instruments && ref?.spx.cagr != null) list.push({ key: 'spx', label: t.spx, rate: Math.round(ref.spx.cagr * 10) / 10, note: t.since(y(ref.spx.from)) });
+    if (!ref?.instruments && ref?.ndx.cagr != null) list.push({ key: 'ndx', label: t.ndx, rate: Math.round(ref.ndx.cagr * 10) / 10, note: t.since(y(ref.ndx.from)) });
     list.push({ key: 'cons', label: t.conservative, rate: 5 });
     if (ref?.bond10y.avg != null) list.push({ key: 'bond', label: t.bonds, rate: Math.round(ref.bond10y.avg * 10) / 10, note: t.since(y(ref.bond10y.from)) });
     return list;
@@ -147,15 +165,70 @@ export function CalculatorPanel({ compact = false }: { compact?: boolean } = {})
         </div>
       )}
 
+      {/* Tabla de referencias: CAGR por instrumento, periodo y BHT al comprar (cada celda fija el rendimiento) */}
+      {ref?.instruments && (() => {
+        const I = ref.instruments;
+        const cols: Array<[string, (x: InstrumentRef) => number | null]> = [
+          ['hist', (x) => x.all.cagr], ['y10', (x) => x.y10.cagr], ['y5', (x) => x.y5.cagr],
+          ['cheap', (x) => x.bht.cheap.cagr], ['mid', (x) => x.bht.mid.cagr], ['exp', (x) => x.bht.expensive.cagr],
+        ];
+        const rowsI: Array<[string, string, InstrumentRef]> = [['spx', t.spx, I.spx], ['ndx', t.ndx, I.ndx], ['tqqq', 'TQQQ', I.tqqq]];
+        const head = (k: string) => ({ hist: t.colHist, y10: t.col10, y5: t.col5, cheap: t.bhtCheap, mid: t.bhtMid, exp: t.bhtExp } as Record<string, string>)[k];
+        return (
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+            <div className="text-xs text-slate-300 font-semibold mb-2">{t.tableTitle}</div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-[11px]">
+                <thead>
+                  <tr className="text-slate-500">
+                    <th />
+                    <th colSpan={3} className="font-normal text-center pb-1 border-b border-slate-800">CAGR</th>
+                    <th colSpan={3} className="font-normal text-center pb-1 pl-3 border-b border-slate-800">{t.bhtGroup}</th>
+                  </tr>
+                  <tr className="text-slate-400">
+                    <th className="text-left font-normal py-1 pr-2" />
+                    {cols.map(([k], i) => <th key={k} className={`font-normal py-1 px-1 text-center ${i === 3 ? 'pl-3' : ''}`}>{head(k)}</th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rowsI.map(([rk, label, x]) => (
+                    <tr key={rk}>
+                      <td className="py-1 pr-2 font-semibold text-slate-200 whitespace-nowrap">{label}{x.synthUntil && <span className="text-violet-300" title={t.tableNote}> ◇</span>}
+                        {x.from && <span className="block font-normal text-[10px] text-slate-500">{t.since(x.from.slice(0, 4))}</span>}</td>
+                      {cols.map(([ck, get], i) => {
+                        const v = get(x), key = `${rk}:${ck}`;
+                        return (
+                          <td key={ck} className={`py-1 px-1 text-center ${i === 3 ? 'pl-3' : ''}`}>
+                            {v == null ? <span className="text-slate-600">—</span> : (
+                              <button type="button" onClick={() => choose(key, v)}
+                                className={`w-full min-w-[56px] px-1.5 py-1 rounded-md border font-mono font-semibold transition ${pick === key ? 'bg-accent-500/20 border-accent-500/60 text-accent-100' : 'bg-slate-800/60 border-slate-700 hover:border-slate-500'} ${v < 0 ? 'text-risk-300' : v >= 15 ? 'text-favorable-300' : 'text-slate-200'}`}>
+                                {v > 0 ? '+' : ''}{pctTxt(v)}
+                              </button>
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="text-[10px] text-slate-500 mt-2 leading-snug">{t.tableNote} {t.presetNote}</div>
+            {pick && /:(cheap|mid|exp)$/.test(pick) && years > 5 && <div className="mt-2 rounded-md border border-sky-500/40 bg-sky-500/10 px-2 py-1.5 text-[11px] text-slate-200">ⓘ {t.bhtLong(years)}</div>}
+            {pick?.startsWith('tqqq') && <div className="mt-2 rounded-md border border-caution-500/40 bg-caution-500/10 px-2 py-1.5 text-[11px] text-slate-200">⚠ {t.tqqqWarn}</div>}
+          </div>
+        );
+      })()}
+
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.15fr] gap-5">
         {/* Entradas */}
         <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
           <div>
-            <div className="text-xs text-slate-400 mb-1.5">{t.presets}</div>
+            <div className="text-xs text-slate-400 mb-1.5">{ref?.instruments ? t.others : t.presets}</div>
             <div className="flex flex-wrap gap-1.5">
               {presets.map((p) => (
-                <button key={p.key} type="button" onClick={() => setRate(p.rate)}
-                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition ${Math.abs(rate - p.rate) < 0.05 ? 'bg-accent-500/15 border-accent-500/50 text-accent-200' : 'bg-slate-800/60 border-slate-700 text-slate-300 hover:text-white'}`}>
+                <button key={p.key} type="button" onClick={() => choose(p.key, p.rate)}
+                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition ${pick === p.key ? 'bg-accent-500/15 border-accent-500/50 text-accent-200' : 'bg-slate-800/60 border-slate-700 text-slate-300 hover:text-white'}`}>
                   {p.label} <span className="font-mono">{pctTxt(p.rate)}</span>{p.note && <span className="font-normal text-slate-500"> · {p.note}</span>}
                 </button>
               ))}
@@ -166,7 +239,7 @@ export function CalculatorPanel({ compact = false }: { compact?: boolean } = {})
           <Field label={t.monthly} value={monthly} onChange={setMonthly} min={0} max={10000} step={50} money />
           <div className="grid grid-cols-2 gap-4">
             <Field label={t.years} value={years} onChange={(v) => setYears(Math.round(v))} min={1} max={50} step={1} suffix={t.yearsUnit} />
-            <Field label={t.rate} value={rate} onChange={setRate} min={-5} max={20} step={0.5} suffix="%" />
+            <Field label={t.rate} value={rate} onChange={(v) => { setPick(null); setRate(v); }} min={-40} max={40} step={0.5} suffix="%" />
           </div>
         </div>
 
