@@ -9,7 +9,7 @@ import { toShillerApiRow } from './shiller-daily';
 import { fwdReturn, monthlyPartsFromDaily } from './bht-forward';
 import { computeBhtStrategy, type Instrument as StrategyInstrument, type SampleWindow, type StrategySeries } from './bht-strategy';
 import { computeBhtDrawdowns } from './bht-drawdowns';
-import { NET_RULE, computeReentry, simulateReentry, systemSince, type SystemSwitch } from './reentry';
+import { NET_RULE, computeReentry, simulateReentry, systemSince, type SystemSince, type SystemSwitch } from './reentry';
 import { CHEAP_WARNING, switchStateAt, volSwitch, type SwitchDay } from './tqqq-switch';
 import { bhtBandForward, cagrOf, meanOf, monthlyReturns, windowCagr } from './compound-reference';
 import { dayQuote } from './day-quotes';
@@ -959,8 +959,28 @@ export class BacktestingService {
       ndx: inst(S.px.qqq.map((v, k) => (S.dates[k] >= '1999-03-10' ? v : null))),
       tqqq: inst(ext.px.map((v, k) => (S.dates[k] >= '1999-03-10' ? v : null)), ext.realFrom),
     };
+    // Estrategias del sitio (escaleras de venta y compra + red; TQQQ con el interruptor de volatilidad), mismas que
+    // Drawdowns: CAGR desde el inicio de cada ruta y desde hace 10 y 5 años (empezando 100% invertido), contra mantener.
+    // El S&P 500 aplica las operaciones de la ruta VOO a SPY con dividendos, igual que su fila de la tabla.
+    const PV = await this.trancheSeries('voo'), PQ = await this.trancheSeries('qqq');
+    const spyV = PV.s.dates.map((d) => spyBy.get(d) ?? null);
+    const tq = PQ.s.tqqqExt ?? PQ.s.tqqq;
+    const lastD = S.dates[S.dates.length - 1];
+    const back = (y: number) => { const t = new Date(`${lastD}T00:00:00Z`); t.setUTCFullYear(t.getUTCFullYear() - y); return t.toISOString().slice(0, 10); };
+    const sysStat = (r: SystemSince | null) => {
+      if (!r) return null;
+      const yrs = (Date.parse(r.today) - Date.parse(r.from)) / (365.25 * 864e5);
+      const c = (pct: number) => (yrs > 0 ? ((1 + pct / 100) ** (1 / yrs) - 1) * 100 : null);
+      return { from: r.from, cagr: c(r.system.pct), holdCagr: c(r.hold.pct), maxDd: r.system.maxDd.pct, holdMaxDd: r.hold.maxDd.pct };
+    };
+    const wins = (start: string, run: (d: string) => SystemSince | null) => ({ all: sysStat(run(start)), y10: sysStat(run(back(10))), y5: sysStat(run(back(5))) });
+    const strategies = {
+      spx: wins('1993-06-01', (d) => systemSince(PV, d, spyV, 'spx')),
+      ndx: wins('1999-03-10', (d) => systemSince(PQ, d)),
+      tqqq: tq ? wins('1999-03-10', (d) => systemSince(PQ, d, tq, 'tqqq', undefined, this.tqqqSwitch(PQ))) : null,
+    };
     const out = {
-      instruments,
+      instruments, strategies,
       spx: { ...cagrOf(spy), source: 'SPY con dividendos reinvertidos', months, returns: returns.map((r) => Math.round(r * 1e6) / 1e6) },
       ndx: cagrOf(qqq),
       bond10y: { avg: meanOf(dgs10), from: dgs10[0]?.d ?? null },

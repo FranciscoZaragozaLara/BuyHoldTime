@@ -3,7 +3,7 @@
 // el interés compuesto, botones de rendimiento con datos reales del sitio (/api/backtesting/compound-reference), valor
 // en dinero de hoy, escenarios pesimista/optimista, hitos, el rango que dio la historia real del S&P 500 por mes de
 // inicio y el desglose año por año. Cálculos en src/lib/compound.ts.
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useLocale } from 'next-intl';
 import { Area, CartesianGrid, ComposedChart, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { getApiBase } from '@/lib/apiBase';
@@ -13,8 +13,11 @@ import { fmtCompactMoney, fmtMoney, futureValue, growthByYear, historicalRange, 
 type Cagr = { cagr: number | null; from: string | null; to?: string | null };
 type BandStat = { cagr: number | null; median: number | null; n: number };
 type InstrumentRef = { from: string | null; all: Cagr; y10: Cagr; y5: Cagr; bht: { cheap: BandStat; mid: BandStat; expensive: BandStat }; synthUntil: string | null };
+type SysStat = { from: string; cagr: number | null; holdCagr: number | null; maxDd: number; holdMaxDd: number } | null;
+type StrategyRef = { all: SysStat; y10: SysStat; y5: SysStat } | null;
 type Reference = {
   instruments?: { spx: InstrumentRef; ndx: InstrumentRef; tqqq: InstrumentRef };
+  strategies?: { spx: StrategyRef; ndx: StrategyRef; tqqq: StrategyRef };
   spx: { cagr: number | null; from: string | null; months: string[]; returns: number[] };
   ndx: { cagr: number | null; from: string | null };
   bond10y: { avg: number | null; from: string | null };
@@ -34,6 +37,9 @@ const T = {
     since: (y: string) => `desde ${y}`, presetNote: 'Promedios históricos anuales: en el camino hubo años con caídas de 30–50%.',
     tableTitle: 'Rendimiento anual (CAGR) que tuvieron · toca uno para usarlo', colHist: 'Historia', col10: '10 años', col5: '5 años',
     bhtCheap: 'BHT barato', bhtMid: 'BHT medio', bhtExp: 'BHT caro', bhtGroup: 'Si compraste con el BHT…', others: 'Otros:',
+    stratRow: 'con estrategia BHT', stratRowTqqq: 'estrategia con interruptor', vsHold: (d: string) => `${d} pts vs mantener`,
+    stratDd: (a: string, b: string) => `Caída máx. ${a} vs ${b} manteniendo · vende con el BHT alto y recompra en las caídas`,
+    stratNote: 'Estrategia BHT: las escaleras de venta (V1–V5) y compra (T0–T4) del sitio con la red de seguridad, empezando 100% invertido en cada periodo; TQQQ además con el interruptor de volatilidad. Lectura histórica sin comisiones, impuestos ni intereses del efectivo: no garantiza resultados futuros.',
     tableNote: 'Historia, 10 y 5 años: CAGR hasta hoy. BHT: CAGR promedio de los 5 años siguientes a comprar con el BHT barato (< 50), medio (50–69) o caro (≥ 70). S&P 500 con dividendos (SPY); Nasdaq-100 con QQQ desde 1999; TQQQ sintético antes de 2010 (◇).',
     bhtLong: (y: number) => `Ojo: los rendimientos por BHT son los de los 5 años siguientes a la compra. A ${y} años el BHT pasa por otras bandas y el rendimiento suele acercarse al promedio de toda la historia; proyectarlo ${y} años lo exagera.`,
     tqqqWarn: 'TQQQ es apalancado 3×: un rendimiento constante oculta caídas de −80% o más (2000–02, 2008, 2022) que pueden borrar años de ganancias. El resultado real depende mucho de cuándo entras y sales.',
@@ -62,6 +68,9 @@ const T = {
     since: (y: string) => `since ${y}`, presetNote: 'Historical annual averages: along the way there were years with 30–50% drops.',
     tableTitle: 'Annual return (CAGR) they had · tap one to use it', colHist: 'History', col10: '10 years', col5: '5 years',
     bhtCheap: 'BHT cheap', bhtMid: 'BHT mid', bhtExp: 'BHT expensive', bhtGroup: 'If you bought with the BHT…', others: 'Others:',
+    stratRow: 'with BHT strategy', stratRowTqqq: 'strategy with switch', vsHold: (d: string) => `${d} pts vs holding`,
+    stratDd: (a: string, b: string) => `Max drawdown ${a} vs ${b} holding · sells with a high BHT and buys back in the drops`,
+    stratNote: 'BHT strategy: the site\'s sell (V1–V5) and buy (T0–T4) ladders with the safety net, starting 100% invested in each period; TQQQ also with the volatility switch. Historical reading without fees, taxes or interest on cash: no guarantee of future results.',
     tableNote: 'History, 10 and 5 years: CAGR to today. BHT: average CAGR over the 5 years after buying with the BHT cheap (< 50), mid (50–69) or expensive (≥ 70). S&P 500 with dividends (SPY); Nasdaq-100 via QQQ since 1999; TQQQ synthetic before 2010 (◇).',
     bhtLong: (y: number) => `Note: the BHT returns are those of the 5 years after buying. Over ${y} years the BHT moves through other bands and the return tends toward the full-history average; projecting it for ${y} years overstates it.`,
     tqqqWarn: 'TQQQ is 3× leveraged: a constant return hides drops of −80% or more (2000–02, 2008, 2022) that can wipe out years of gains. The real outcome depends heavily on when you get in and out.',
@@ -191,8 +200,11 @@ export function CalculatorPanel({ compact = false }: { compact?: boolean } = {})
                   </tr>
                 </thead>
                 <tbody>
-                  {rowsI.map(([rk, label, x]) => (
-                    <tr key={rk}>
+                  {rowsI.map(([rk, label, x]) => {
+                    const st = ref.strategies?.[rk as 'spx' | 'ndx' | 'tqqq'] ?? null;
+                    const sw: Array<[string, SysStat]> = st ? [['hist', st.all], ['y10', st.y10], ['y5', st.y5]] : [];
+                    return (<Fragment key={rk}>
+                    <tr>
                       <td className="py-1 pr-2 font-semibold text-slate-200 whitespace-nowrap">{label}{x.synthUntil && <span className="text-violet-300" title={t.tableNote}> ◇</span>}
                         {x.from && <span className="block font-normal text-[10px] text-slate-500">{t.since(x.from.slice(0, 4))}</span>}</td>
                       {cols.map(([ck, get], i) => {
@@ -209,11 +221,36 @@ export function CalculatorPanel({ compact = false }: { compact?: boolean } = {})
                         );
                       })}
                     </tr>
-                  ))}
+                    {/* Misma fila con la estrategia del sitio (escaleras de venta y compra; TQQQ con el interruptor). */}
+                    {st && (
+                      <tr className="border-b border-slate-800/70">
+                        <td className="pb-1.5 pr-2 pl-3 text-[10px] text-accent-300 whitespace-nowrap">↳ {rk === 'tqqq' ? t.stratRowTqqq : t.stratRow}</td>
+                        {sw.map(([ck, v]) => {
+                          const key = `${rk}s:${ck}`, c = v?.cagr ?? null;
+                          const diff = c != null && v?.holdCagr != null ? c - v.holdCagr : null;
+                          return (
+                            <td key={ck} className="pb-1.5 px-1 text-center">
+                              {c == null ? <span className="text-slate-600">—</span> : (
+                                <button type="button" onClick={() => choose(key, c)} title={diff != null ? t.vsHold(`${diff >= 0 ? '+' : ''}${diff.toFixed(1)}`) : undefined}
+                                  className={`w-full min-w-[56px] px-1.5 py-1 rounded-md border font-mono font-semibold transition ${pick === key ? 'bg-accent-500/20 border-accent-500/60 text-accent-100' : 'bg-accent-500/5 border-accent-500/30 hover:border-accent-400 text-accent-200'}`}>
+                                  {c > 0 ? '+' : ''}{pctTxt(c)}
+                                  {diff != null && <span className={`block text-[9px] font-normal ${diff >= 0 ? 'text-favorable-300' : 'text-risk-300'}`}>{diff >= 0 ? '+' : ''}{diff.toFixed(1)} pts</span>}
+                                </button>
+                              )}
+                            </td>
+                          );
+                        })}
+                        <td colSpan={3} className="pb-1.5 pl-3 text-[10px] text-slate-400 leading-snug">
+                          {st.all && t.stratDd(pctTxt(st.all.maxDd, 0), pctTxt(st.all.holdMaxDd, 0))}
+                        </td>
+                      </tr>
+                    )}
+                    </Fragment>);
+                  })}
                 </tbody>
               </table>
             </div>
-            <div className="text-[10px] text-slate-500 mt-2 leading-snug">{t.tableNote} {t.presetNote}</div>
+            <div className="text-[10px] text-slate-500 mt-2 leading-snug">{t.tableNote} {ref.strategies && t.stratNote} {t.presetNote}</div>
             {pick && /:(cheap|mid|exp)$/.test(pick) && years > 5 && <div className="mt-2 rounded-md border border-sky-500/40 bg-sky-500/10 px-2 py-1.5 text-[11px] text-slate-200">ⓘ {t.bhtLong(years)}</div>}
             {pick?.startsWith('tqqq') && <div className="mt-2 rounded-md border border-caution-500/40 bg-caution-500/10 px-2 py-1.5 text-[11px] text-slate-200">⚠ {t.tqqqWarn}</div>}
           </div>
