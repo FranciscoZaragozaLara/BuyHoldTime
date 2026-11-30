@@ -24,8 +24,10 @@ type Reference = {
   inflation: { cagr: number | null; from: string | null };
 };
 let refPromise: Promise<Reference | null> | null = null;
+// Un fallo (backend reiniciando, error momentáneo) no se guarda: la siguiente llamada vuelve a pedir.
 const loadReference = () => (refPromise ??= fetch(`${getApiBase()}/api/backtesting/compound-reference`)
-  .then((r) => (r.ok ? r.json() : null)).catch(() => { refPromise = null; return null; }));
+  .then((r) => (r.ok ? r.json() : null)).catch(() => null)
+  .then((v: Reference | null) => { if (!v) refPromise = null; return v; }));
 
 const SCENARIO = 3; // puntos arriba y abajo para los escenarios
 const C = { invested: '#64748b', gain: TOKENS.favorable, low: TOKENS.caution, high: TOKENS.accent, real: '#a78bfa' };
@@ -35,6 +37,7 @@ const T = {
     title: 'Calculadora de interés compuesto', subtitle: 'Estima cuánto puede crecer tu inversión con aportes constantes y crecimiento compuesto.',
     presets: 'Rendimiento de referencia', spx: 'S&P 500', ndx: 'Nasdaq-100', bonds: 'Bono a 10 años', conservative: 'Conservador',
     since: (y: string) => `desde ${y}`, presetNote: 'Promedios históricos anuales: en el camino hubo años con caídas de 30–50%.',
+    refError: 'No se pudieron cargar los rendimientos de referencia (S&P 500, Nasdaq-100, TQQQ y la historia real).', retry: 'Reintentar',
     tableTitle: 'Rendimiento anual (CAGR) que tuvieron · toca uno para usarlo', colHist: 'Historia', col10: '10 años', col5: '5 años',
     bhtCheap: 'BHT barato', bhtMid: 'BHT medio', bhtExp: 'BHT caro', bhtGroup: 'Si compraste con el BHT…', others: 'Otros:',
     stratRow: 'con estrategia BHT', stratRowTqqq: 'estrategia con interruptor', vsHold: (d: string) => `${d} pts vs mantener`,
@@ -66,6 +69,7 @@ const T = {
     title: 'Compound interest calculator', subtitle: 'Estimate how much your investment can grow with steady contributions and compounding.',
     presets: 'Reference return', spx: 'S&P 500', ndx: 'Nasdaq-100', bonds: '10-year bond', conservative: 'Conservative',
     since: (y: string) => `since ${y}`, presetNote: 'Historical annual averages: along the way there were years with 30–50% drops.',
+    refError: 'Could not load the reference returns (S&P 500, Nasdaq-100, TQQQ and the real history).', retry: 'Retry',
     tableTitle: 'Annual return (CAGR) they had · tap one to use it', colHist: 'History', col10: '10 years', col5: '5 years',
     bhtCheap: 'BHT cheap', bhtMid: 'BHT mid', bhtExp: 'BHT expensive', bhtGroup: 'If you bought with the BHT…', others: 'Others:',
     stratRow: 'with BHT strategy', stratRowTqqq: 'strategy with switch', vsHold: (d: string) => `${d} pts vs holding`,
@@ -137,11 +141,21 @@ export function CalculatorPanel({ compact = false }: { compact?: boolean } = {})
   /** Celda de la tabla de referencias elegida (se borra al mover el rendimiento a mano). */
   const [pick, setPick] = useState<string | null>(null);
   const choose = (key: string, r: number) => { setPick(key); setRate(Math.round(r * 10) / 10); };
+  // Datos de referencia: si fallan, reintenta a los 5 y 15 s y deja un botón para volver a intentar.
+  const [refFailed, setRefFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
-    loadReference().then((r) => { if (!alive || !r) return; setRef(r); if (r.inflation.cagr != null) setInfl(Math.round(r.inflation.cagr * 10) / 10); });
-    return () => { alive = false; };
-  }, []);
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const tryLoad = (n: number) => loadReference().then((r) => {
+      if (!alive) return;
+      if (r) { setRef(r); setRefFailed(false); if (r.inflation.cagr != null) setInfl(Math.round(r.inflation.cagr * 10) / 10); return; }
+      setRefFailed(true);
+      if (n < 2) timers.push(setTimeout(() => tryLoad(n + 1), n === 0 ? 5000 : 15000));
+    });
+    tryLoad(0);
+    return () => { alive = false; timers.forEach(clearTimeout); };
+  }, [attempt]);
 
   const presets = useMemo(() => {
     const y = (d: string | null) => (d ? d.slice(0, 4) : '');
@@ -174,6 +188,12 @@ export function CalculatorPanel({ compact = false }: { compact?: boolean } = {})
         </div>
       )}
 
+      {!ref && refFailed && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-caution-500/40 bg-caution-500/10 px-3 py-2 text-xs text-slate-200">
+          <span>⚠ {t.refError}</span>
+          <button type="button" onClick={() => setAttempt((a) => a + 1)} className="px-2 py-0.5 rounded-md border border-slate-600 bg-slate-800 hover:bg-slate-700 font-semibold">{t.retry}</button>
+        </div>
+      )}
       {/* Tabla de referencias: CAGR por instrumento, periodo y BHT al comprar (cada celda fija el rendimiento) */}
       {ref?.instruments && (() => {
         const I = ref.instruments;
