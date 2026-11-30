@@ -15,7 +15,7 @@
 //   npx ts-node prisma/tqqq-strategy-study.ts
 import { Pool } from 'pg';
 import { databaseUrl } from './db-url';
-import { loadTrancheSeries, prepareTranches, SELL_CFG, TRANCHE_CFG, CREDIT_CFG, type PreparedTranches } from '../src/modules/backtesting/tranches';
+import { creditAt, loadTrancheSeries, prepareTranches, SELL_CFG, TRANCHE_CFG, CREDIT_CFG, type PreparedTranches } from '../src/modules/backtesting/tranches';
 import { simulateReentry, NET_RULE, systemSince } from '../src/modules/backtesting/reentry';
 
 type Num = number | null;
@@ -301,6 +301,58 @@ async function main() {
     const x = stats(r, k0, kEnd);
     console.log(`${label.padEnd(42)} ${f(k0, kEnd)} ${f(kReal, kEnd)} ${f(kWF, kEnd)} ${ep}  MAR ${x.mar.toFixed(2)} · caída ${dates[bp]}→${dates[bt]}`);
   }
+
+  // ── Crédito 2007–2009, pérdida adicional antes del piso y burbuja punto com (pedido del usuario, 29-nov-2026) ───
+  const cr = dates.map((_, k) => (k >= k0 ? creditAt(P, k) : null));
+  const runs = (from: string, to: string, f: (k: number) => boolean) => {
+    const out: string[] = []; let st = -1;
+    for (let k = at(from); k <= at(to); k++) { const v = f(k); if (v && st < 0) st = k; if (!v && st >= 0) { out.push(`${dates[st]}→${dates[k - 1]}`); st = -1; } }
+    if (st >= 0) out.push(`${dates[st]}→…`);
+    return out.join(', ') || 'ninguno';
+  };
+  console.log(`\n── Crédito 2007–2009 (CREDIT_CFG: crisis = divergencia en los últimos 252 días y HY ≥ 1.5× su mínimo de 12 meses; alivio = HY ≥ 10% bajo su máximo de 63 días)`);
+  console.log(`divergencias crédito-bolsa: ${runs('2007-01-01', '2009-12-31', (k) => !!cr[k]?.div)}`);
+  console.log(`crisis vigente: ${runs('2007-01-01', '2010-06-30', (k) => !!cr[k]?.crisis)}`);
+  console.log(`crisis y aliviándose: ${runs('2008-01-01', '2009-12-31', (k) => !!cr[k]?.crisis && !!cr[k]?.easing)}`);
+  const kHy = (d: string) => { const k = at(d); return `${d}: HY ${cr[k]?.oas?.toFixed(2)} · ${cr[k]?.ratio?.toFixed(2)}× mín. 12m · ${cr[k]?.fromMax63?.toFixed(1)}% vs máx. 63d`; };
+  console.log([kHy('2008-12-15'), kHy('2009-01-20'), kHy('2009-03-09'), kHy('2009-04-15'), kHy('2009-06-01')].join('\n'));
+  // Crédito «estresado» (como la red Bv): HY ≥ 1.5× su mínimo de 12 meses y todavía sin alivio (≥ 10% bajo su máximo de 63 días).
+  const stressed = (k: number) => (cr[k]?.ratio ?? 0) >= CREDIT_CFG.ratio && !cr[k]?.easing;
+  let hyPk = at('2008-01-01'); for (let k = hyPk; k <= at('2009-12-31'); k++) if ((cr[k]?.oas ?? 0) > (cr[hyPk]?.oas ?? 0)) hyPk = k;
+  console.log(`pico del HY (modelo Baa×1.91): ${dates[hyPk]} ${cr[hyPk]?.oas?.toFixed(2)}%`);
+  console.log(`alivio (HY ≥ 10% bajo su máx. 63d) 2008-10→2009-12: ${runs('2008-10-01', '2009-12-31', (k) => !!cr[k]?.easing)}`);
+  console.log(`estresado sin alivio 2008-09→2009-12: ${runs('2008-09-01', '2009-12-31', stressed)}`);
+  console.log(`HY < 1.5× su mínimo de 12 meses desde: ${runs('2009-01-01', '2009-12-31', (k) => (cr[k]?.ratio ?? 9) < CREDIT_CFG.ratio)}`);
+  // Pérdida adicional: del primer día con BHT < X al piso siguiente de QQQ.
+  const entryLoss = (from: string, to: string, X: number) => {
+    const ks = dates.map((_, k) => k).filter((k) => k >= at(from) && k <= at(to) && B[k] != null && (B[k] as number) < X);
+    if (!ks.length) return `BHT < ${X}: nunca (mínimo ${Math.min(...dates.map((_, k) => k).filter((k) => k >= at(from) && k <= at(to) && B[k] != null).map((k) => B[k] as number)).toFixed(1)})`;
+    const e = ks[0]; let lo = e;
+    for (let k = e; k <= at(to); k++) if ((Q[k] as number) < (Q[lo] as number)) lo = k;
+    const t = ((T[lo] as number) / (T[e] as number) - 1) * 100, qd = ((Q[lo] as number) / (Q[e] as number) - 1) * 100;
+    let rec = -1; for (let k = lo; k <= kEnd; k++) if ((T[k] as number) >= (T[e] as number)) { rec = k; break; }
+    return `BHT < ${X}: compra ${dates[e]} (BHT ${(B[e] as number).toFixed(1)}, QQQ ${(Q[e] as number).toFixed(2)}) → piso ${dates[lo]} (BHT ${(B[lo] as number).toFixed(1)}): TQQQ ${t.toFixed(1)}%, QQQ ${qd.toFixed(1)}%, mitad y mitad ${((t + qd) / 2).toFixed(1)}% · TQQQ recupera la compra ${rec >= 0 ? dates[rec] : 'nunca'}`;
+  };
+  console.log('\n── Comprar TQQQ con BHT ultra barato antes del piso');
+  for (const X of [15, 10, 5]) console.log(`2008–09 ${entryLoss('2008-01-01', '2009-12-31', X)}`);
+  for (const X of [25, 20, 15]) console.log(`2000–03 ${entryLoss('2000-03-10', '2003-12-31', X)}`);
+  for (const X of [15, 10]) console.log(`2020    ${entryLoss('2020-01-01', '2020-12-31', X)}`);
+  // ½ TQQQ con BHT < 15 solo si no hay crisis de crédito o ya se alivia.
+  const credOk = (k: number) => !cr[k]?.crisis || !!cr[k]?.easing;
+  const notStressed = (k: number) => !cr[k]?.crisis && !stressed(k);
+  const halfCred = (X: number, latch: boolean) => { const g = latch ? latchX(X) : orX(X); return (k: number) => (V30(k) ? 1 : g(k) && credOk(k) ? 0.5 : 0); };
+  console.log('\n── ½ TQQQ con BHT < 15 y filtro de crédito (sin crisis o crisis aliviándose)');
+  for (const [label, r] of [['½ TQQQ BHT < 15 candado', runMix(halfLatch(15))], ['½ TQQQ BHT < 15 candado + crédito', runMix(halfCred(15, true))], ['½ TQQQ BHT < 15 OR + crédito', runMix(halfCred(15, false))], ['TQQQ completo BHT < 15 candado + crédito', runMix((k) => (V30(k) ? 1 : latchX(15)(k) && credOk(k) ? 1 : 0))]] as Array<[string, Run]>) {
+    const f = (a: number, b: number) => { const x = stats(r, a, b); return `${x.cagr.toFixed(1)}% / ${x.dd.toFixed(1)}% (MAR ${x.mar.toFixed(2)})`; };
+    console.log(`${label.padEnd(42)} 1999–2026 ${f(k0, kEnd)} · 2010–2026 ${f(kReal, kEnd)} · 2008–10 ${((r.vals[at('2010-06-30')] / r.vals[at('2008-09-01')] - 1) * 100).toFixed(0)}% · 2020–21 ${((r.vals[at('2021-06-30')] / r.vals[at('2020-02-01')] - 1) * 100).toFixed(0)}%`);
+  }
+  for (const [label, r] of [['½ TQQQ BHT < 15 candado + no estresado', runMix((k) => (V30(k) ? 1 : latchX(15)(k) && notStressed(k) ? 0.5 : 0))], ['½ TQQQ BHT < 15 OR + no estresado', runMix((k) => (V30(k) ? 1 : orX(15)(k) && notStressed(k) ? 0.5 : 0))]] as Array<[string, Run]>) {
+    const f = (a: number, b: number) => { const x = stats(r, a, b); return `${x.cagr.toFixed(1)}% / ${x.dd.toFixed(1)}% (MAR ${x.mar.toFixed(2)})`; };
+    console.log(`${label.padEnd(42)} 1999–2026 ${f(k0, kEnd)} · 2010–2026 ${f(kReal, kEnd)} · 2008–10 ${((r.vals[at('2010-06-30')] / r.vals[at('2008-09-01')] - 1) * 100).toFixed(0)}% · 2020–21 ${((r.vals[at('2021-06-30')] / r.vals[at('2020-02-01')] - 1) * 100).toFixed(0)}%`);
+  }
+  console.log(`días con ½ TQQQ (candado + no estresado) 2009: ${runs('2008-09-01', '2010-06-30', (k) => !V30(k) && latchX(15)(k) && notStressed(k))}`);
+  console.log(`días con ½ TQQQ (candado + crédito) 2009: ${runs('2008-09-01', '2010-06-30', (k) => halfCred(15, true)(k) === 0.5)} · 2020: ${runs('2020-01-01', '2021-06-30', (k) => halfCred(15, true)(k) === 0.5)}`);
+  console.log(`días con ½ TQQQ (candado sin crédito) 2009: ${runs('2008-09-01', '2010-06-30', (k) => halfLatch(15)(k) === 0.5)} · 2020: ${runs('2020-01-01', '2021-06-30', (k) => halfLatch(15)(k) === 0.5)}`);
 
   // Dónde ocurre la caída máxima 1999–2026 (la excepción compra TQQQ antes del piso de mar-2009).
   for (const [label, r] of [cheap[0], cheap[5], cheap[6]]) {
