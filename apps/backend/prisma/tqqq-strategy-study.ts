@@ -266,6 +266,42 @@ async function main() {
     const ep = EPIS.map(([, a, b]) => { const i = at(a), j = at(b); return `${((r.vals[j] / r.vals[i] - 1) * 100).toFixed(0)}%`.padStart(9); }).join(' ');
     console.log(`${label.padEnd(34)} ${f(k0, kEnd)} ${f(kReal, kEnd)} ${f(kWF, kEnd)} ${ep}`);
   }
+  // Mitad y mitad: con el interruptor apagado y BHT < X, la parte invertida queda 50% TQQQ / 50% QQQ (en vez de 100%
+  // QQQ). Cada parte evoluciona sola y solo se rebalancea cuando cambia el objetivo; las ventas salen en proporción y
+  // las compras entran con la mezcla objetivo.
+  const runMix = (target: (k: number) => number): Run => {
+    let Rt = 1, Rq = 0, C = 0, q = 0, sw = 0, tPrev = -1;
+    const vals: number[] = new Array(N).fill(NaN), lev: number[] = new Array(N).fill(NaN);
+    for (let k = k0; k <= kEnd; k++) {
+      if (k > k0) { Rt *= 1 + rT(k); Rq *= 1 + rQ(k); C *= 1 + rf[k - 1] / 252; }
+      const f = target(k);
+      for (; q < evQ.length && evQ[q].k <= k; q++) {
+        const e = evQ[q]; if (e.k < k0) continue;
+        if (e.kind === 'sell') { const x = (Rt + Rq) * e.f; Rt -= Rt * e.f; Rq -= Rq * e.f; C += x; } else { const x = C * e.f; C -= x; Rt += x * f; Rq += x * (1 - f); }
+      }
+      if (f !== tPrev) { const R = Rt + Rq; Rt = R * f; Rq = R * (1 - f); if (tPrev >= 0) sw++; tPrev = f; }
+      vals[k] = Rt + Rq + C; lev[k] = (3 * Rt + Rq) / vals[k];
+    }
+    return { vals, lev, trades: evQ.length + sw };
+  };
+  const halfOr = (X: number) => (k: number) => (V30(k) ? 1 : B[k] != null && (B[k] as number) < X ? 0.5 : 0);
+  const halfLatch = (X: number) => { const g = latchX(X); return (k: number) => (V30(k) ? 1 : g(k) ? 0.5 : 0); };
+  const mixRows: Array<[string, Run]> = [['C+F vol 30/25 → QQQ (base, motor mezcla)', runMix((k) => (V30(k) ? 1 : 0))]];
+  for (const X of [25, 20, 15, 10, 5]) {
+    mixRows.push([`  + BHT < ${X} → ½ TQQQ (OR)`, runMix(halfOr(X))]);
+    mixRows.push([`  + BHT < ${X} → ½ TQQQ (candado)`, runMix(halfLatch(X))]);
+  }
+  mixRows.push(['  + BHT < 10 → TQQQ completo (OR)', runMix((k) => (orX(10)(k) ? 1 : 0))]);
+  console.log(`\n── Mitad TQQQ / mitad QQQ con BHT ultra barato · CAGR / caída máx. · episodios`);
+  for (const [label, r] of mixRows) {
+    const f = (a: number, b: number) => { const x = stats(r, a, b); return `${x.cagr.toFixed(1).padStart(5)} / ${x.dd.toFixed(0).padStart(3)}`.padStart(14); };
+    const ep = EPIS.map(([, a, b]) => { const i = at(a), j = at(b); return `${((r.vals[j] / r.vals[i] - 1) * 100).toFixed(0)}%`.padStart(9); }).join(' ');
+    let peak = r.vals[k0], pk = k0, best = 0, bp = k0, bt = k0;
+    for (let k = k0; k <= kEnd; k++) { if (r.vals[k] > peak) { peak = r.vals[k]; pk = k; } const d = r.vals[k] / peak - 1; if (d < best) { best = d; bp = pk; bt = k; } }
+    const x = stats(r, k0, kEnd);
+    console.log(`${label.padEnd(42)} ${f(k0, kEnd)} ${f(kReal, kEnd)} ${f(kWF, kEnd)} ${ep}  MAR ${x.mar.toFixed(2)} · caída ${dates[bp]}→${dates[bt]}`);
+  }
+
   // Dónde ocurre la caída máxima 1999–2026 (la excepción compra TQQQ antes del piso de mar-2009).
   for (const [label, r] of [cheap[0], cheap[5], cheap[6]]) {
     let peak = r.vals[k0], pk = k0, best = 0, bp = k0, bt = k0;
