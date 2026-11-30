@@ -146,6 +146,28 @@ export function nearLadderMarkers(streaks: T1NearStreak[] | null | undefined, ti
     .map((e) => ({ ...STYLE.near, ...(tranche === 'T0' ? { text: 'T0?', color: '#c084fc' } : {}), time: e.date, kind: 'near' as const, priority: tranche === 'T0' ? 2.6 : 2.5 }));
 }
 
+/** Cambio del interruptor de volatilidad de la estrategia TQQQ (backend tqqq-switch.ts): on = regresa a TQQQ. */
+export type SwitchLadderEvent = { date: string; on: boolean; vol: number; qqq: number };
+export const SWITCH_COLOR = '#d946ef';
+/** «→QQQ» (sale de TQQQ, arriba) y «→TQQQ» (regresa, abajo) en fucsia; solo fechas de la gráfica. */
+export function switchLadderMarkers(events: SwitchLadderEvent[] | null | undefined, times?: Set<string>): SignalMarker[] {
+  return (events ?? [])
+    .filter((e) => !times || times.has(e.date))
+    .map((e) => ({
+      position: e.on ? 'belowBar' as const : 'aboveBar' as const, shape: e.on ? 'arrowUp' as const : 'arrowDown' as const, color: SWITCH_COLOR,
+      text: e.on ? '→TQQQ' : '→QQQ', size: 0.8, time: e.date, kind: 'near' as const, priority: 2.8,
+    }));
+}
+/** Periodos con la parte invertida en QQQ: [desde, hasta) entre cada salida y su regreso (abierto si sigue fuera). */
+export function switchOffPeriods(events: SwitchLadderEvent[] | null | undefined): Array<{ from: string; to: string | null }> {
+  const out: Array<{ from: string; to: string | null }> = [];
+  for (const e of events ?? []) {
+    if (!e.on) out.push({ from: e.date, to: null });
+    else if (out.length && out[out.length - 1].to == null) out[out.length - 1].to = e.date;
+  }
+  return out;
+}
+
 export function sellLadderMarkers(events: SellLadderEvent[] | null | undefined, times?: Set<string>): SignalMarker[] {
   return (events ?? [])
     .filter((e) => !times || times.has(e.date))

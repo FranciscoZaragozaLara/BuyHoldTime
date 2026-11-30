@@ -926,7 +926,9 @@ export class BacktestingService {
     const buys: BuyEvent[] = [], sells: SellEvent[] = [], nearDays: T1NearEvent[] = [], near0Days: T1NearEvent[] = [];
     computeTranches(P, last, 'half', { onFire: (e) => buys.push(e), onNear: (e) => nearDays.push(e), onT0Near: (e) => near0Days.push(e) });
     computeSellTranches(P, last, (e) => sells.push(e));
-    const out = { route, buys, sells, net: simulateReentry(P, NET_RULE).netEvents, near: t1NearStreaks(nearDays, P.s.dates), near0: t1NearStreaks(near0Days, P.s.dates) };
+    // Cambios del interruptor de volatilidad de la estrategia TQQQ (solo ruta QQQ), para marcar sus periodos en QQQ.
+    const switches = route === 'qqq' ? switchStateAt(P.s.dates, P.qqq, this.switchDays(P), P.s.dates.length - 1).events : [];
+    const out = { route, buys, sells, net: simulateReentry(P, NET_RULE).netEvents, near: t1NearStreaks(nearDays, P.s.dates), near0: t1NearStreaks(near0Days, P.s.dates), switches };
     this.strategyCache.set(key, out);
     return out;
   }

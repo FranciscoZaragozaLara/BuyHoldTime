@@ -1,6 +1,6 @@
 import { TOKENS } from './designTokens';
 import { describe, expect, it } from 'vitest';
-import { athDrawdownLine, buildValuationChart, buyLadderMarkers, nearLadderMarkers, mergeBuyLabels, mergeSellLabels, netLadderMarkers, NET_COLOR, sellLadderMarkers, signalMarkers, signalState, thinMarkers, DEATH_CROSS_MIN_BHT, MERGED_MARKER_SIZE, CROSS_MIN_SESSIONS, SIGNAL_REPEAT, type ChartPoint, type DailyValuation, type MonthlyRow } from './valuationChart';
+import { athDrawdownLine, buildValuationChart, buyLadderMarkers, nearLadderMarkers, mergeBuyLabels, mergeSellLabels, netLadderMarkers, NET_COLOR, sellLadderMarkers, signalMarkers, signalState, switchLadderMarkers, switchOffPeriods, SWITCH_COLOR, thinMarkers, DEATH_CROSS_MIN_BHT, MERGED_MARKER_SIZE, CROSS_MIN_SESSIONS, SIGNAL_REPEAT, type ChartPoint, type DailyValuation, type MonthlyRow } from './valuationChart';
 
 const monthly: MonthlyRow[] = [
   { date: '1989-11', sp500Price: 340, peRatio: 14, shillerPe: 17 },
@@ -231,5 +231,21 @@ describe('aviso «capitulación cercana» en la gráfica', () => {
     const t0 = nearLadderMarkers(st, undefined, 'T0')[0], t1 = nearLadderMarkers(st)[0];
     expect(t0).toMatchObject({ text: 'T0?', color: '#c084fc', kind: 'near' });
     expect(t0.priority).toBeGreaterThan(t1.priority);
+  });
+});
+
+describe('interruptor de volatilidad de TQQQ en la gráfica', () => {
+  const ev = [
+    { date: '2026-06-23', on: false, vol: 0.317, qqq: 713.65 },
+    { date: '2026-07-20', on: true, vol: 0.238, qqq: 696.06 },
+    { date: '2026-11-05', on: false, vol: 0.313, qqq: 647.05 },
+  ];
+  it('marca la salida arriba y el regreso abajo, solo en fechas de la gráfica', () => {
+    const m = switchLadderMarkers(ev, new Set(['2026-06-23', '2026-07-20']));
+    expect(m.map((x) => [x.text, x.position, x.color])).toEqual([['→QQQ', 'aboveBar', SWITCH_COLOR], ['→TQQQ', 'belowBar', SWITCH_COLOR]]);
+  });
+  it('periodos en QQQ, el último abierto', () => {
+    expect(switchOffPeriods(ev)).toEqual([{ from: '2026-06-23', to: '2026-07-20' }, { from: '2026-11-05', to: null }]);
+    expect(switchOffPeriods([])).toEqual([]);
   });
 });

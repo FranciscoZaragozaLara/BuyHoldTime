@@ -3,12 +3,12 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useLocale } from 'next-intl';
 import { athColor } from '@/lib/athDrawdown';
-import { createChart, ColorType, LineSeries, IChartApi, createSeriesMarkers, type Time } from 'lightweight-charts';
+import { createChart, ColorType, HistogramSeries, LineSeries, IChartApi, createSeriesMarkers, type Time } from 'lightweight-charts';
 import { Crown, Eye, EyeOff, LineChart as ChartIcon } from 'lucide-react';
 import { IndicatorDetails } from '@/services/api';
 import { TOKENS } from '@/lib/designTokens';
 import { getApiBase } from '@/lib/apiBase';
-import { athDrawdownLine, buildValuationChart, buyLadderMarkers, nearLadderMarkers, netLadderMarkers, sellLadderMarkers, signalMarkers, thinMarkers, MARKER_MIN_PX, NET_COLOR, type BuyLadderEvent, type DailyValuation, type Instrument, type NetLadderEvent, type SellLadderEvent, type T1NearStreak } from '@/lib/valuationChart';
+import { athDrawdownLine, buildValuationChart, buyLadderMarkers, nearLadderMarkers, netLadderMarkers, sellLadderMarkers, signalMarkers, switchLadderMarkers, switchOffPeriods, thinMarkers, MARKER_MIN_PX, NET_COLOR, SWITCH_COLOR, type BuyLadderEvent, type SwitchLadderEvent, type DailyValuation, type Instrument, type NetLadderEvent, type SellLadderEvent, type T1NearStreak } from '@/lib/valuationChart';
 import { BHT_BANDS, bhtBandColor } from '@/components/backtesting/bhtBands';
 import { BhtDetailPopover, BhtHoverTip, useBhtDetail, useBhtPin } from '@/components/backtesting/BhtDetail';
 import { attachBhtChartPin, type BhtPinNav, type BhtPoint } from '@/components/backtesting/bhtChartPin';
@@ -151,20 +151,24 @@ export const MarketValueIndicatorClient: React.FC<MarketValueIndicatorClientProp
   const points = useMemo(() => buildValuationChart(mergedData, daily, instrument), [mergedData, daily, instrument]);
   // Señales BHT × tendencia ($$, $, ⚠) y cruces SMA 50/200 (Golden / Death Cross) sobre la línea del precio.
   // Escaleras de compra (T0–T4) y venta (V1–V5): el mismo motor de la pestaña Tranches (S&P 500 → ruta VOO; QQQ y TQQQ → ruta QQQ).
-  const [ladder, setLadder] = useState<Record<string, { buys: BuyLadderEvent[]; sells: SellLadderEvent[]; net: NetLadderEvent[]; near: T1NearStreak[]; near0: T1NearStreak[] }>>({});
+  const [ladder, setLadder] = useState<Record<string, { buys: BuyLadderEvent[]; sells: SellLadderEvent[]; net: NetLadderEvent[]; near: T1NearStreak[]; near0: T1NearStreak[]; switches: SwitchLadderEvent[] }>>({});
   const ladderRoute = instrument === 'spx' ? 'spx' : 'qqq';
   useEffect(() => {
     if (ladder[ladderRoute]) return;
     fetch(`${getApiBase()}/api/backtesting/tranche-ladder?instrument=${ladderRoute}`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((j: { buys?: BuyLadderEvent[]; sells?: SellLadderEvent[]; net?: NetLadderEvent[]; near?: T1NearStreak[]; near0?: T1NearStreak[] } | null) => { if (j?.buys && j?.sells) setLadder((m) => ({ ...m, [ladderRoute]: { buys: j.buys!, sells: j.sells!, net: j.net ?? [], near: j.near ?? [], near0: j.near0 ?? [] } })); })
+      .then((j: { buys?: BuyLadderEvent[]; sells?: SellLadderEvent[]; net?: NetLadderEvent[]; near?: T1NearStreak[]; near0?: T1NearStreak[]; switches?: SwitchLadderEvent[] } | null) => { if (j?.buys && j?.sells) setLadder((m) => ({ ...m, [ladderRoute]: { buys: j.buys!, sells: j.sells!, net: j.net ?? [], near: j.near ?? [], near0: j.near0 ?? [], switches: j.switches ?? [] } })); })
       .catch(() => {});
   }, [ladderRoute, ladder]);
   const opportunityMarkers = useMemo(() => {
     const times = new Set(points.filter((p) => p.daily).map((p) => p.time));
     const L = ladder[ladderRoute];
-    return [...signalMarkers(points, locale, { buys: false }), ...buyLadderMarkers(L?.buys, times), ...netLadderMarkers(L?.net, times), ...nearLadderMarkers(L?.near, times), ...nearLadderMarkers(L?.near0, times, 'T0'), ...sellLadderMarkers(L?.sells, times)].sort((a, b) => a.time.localeCompare(b.time));
-  }, [points, locale, ladder, ladderRoute]);
+    return [...signalMarkers(points, locale, { buys: false }), ...buyLadderMarkers(L?.buys, times), ...netLadderMarkers(L?.net, times), ...nearLadderMarkers(L?.near, times), ...nearLadderMarkers(L?.near0, times, 'T0'), ...sellLadderMarkers(L?.sells, times),
+      // Estrategia TQQQ: cambios del interruptor de volatilidad (solo en la gráfica de TQQQ).
+      ...(instrument === 'tqqq' ? switchLadderMarkers(L?.switches, times) : [])].sort((a, b) => a.time.localeCompare(b.time));
+  }, [points, locale, ladder, ladderRoute, instrument]);
+  // Periodos de la estrategia TQQQ con la parte invertida en QQQ (franja fucsia de fondo).
+  const switchOff = useMemo(() => (instrument === 'tqqq' ? switchOffPeriods(ladder.qqq?.switches) : []), [instrument, ladder]);
   // Caída desde el máximo (ATH o máximo de 5 años) para la línea y la badge de la gráfica.
   const athDl = useMemo(() => athDrawdownLine(points), [points]);
 
@@ -204,6 +208,14 @@ export const MarketValueIndicatorClient: React.FC<MarketValueIndicatorClientProp
       },
     });
     chartRef.current = chart;
+
+    // Franja de fondo con los periodos en QQQ de la estrategia TQQQ (primera serie: queda detrás de las líneas).
+    if (switchOff.length) {
+      const band = chart.addSeries(HistogramSeries, { priceScaleId: 'swband', priceLineVisible: false, lastValueVisible: false, base: 0, color: `${SWITCH_COLOR}33` });
+      chart.priceScale('swband').applyOptions({ visible: false, scaleMargins: { top: 0, bottom: 0 } });
+      const inOff = (t: string) => switchOff.some((p) => t >= p.from && (p.to == null || t < p.to));
+      band.setData(points.map((p) => (p.daily && inOff(p.time) ? { time: p.time as Time, value: 1 } : { time: p.time as Time })));
+    }
 
     // Create Series
     const sp500Series = chart.addSeries(LineSeries, {
@@ -531,6 +543,7 @@ export const MarketValueIndicatorClient: React.FC<MarketValueIndicatorClientProp
   }, [
     points,
     opportunityMarkers,
+    switchOff,
     athDl,
     showSp500Price,
     showPeRatio,
@@ -740,6 +753,11 @@ export const MarketValueIndicatorClient: React.FC<MarketValueIndicatorClientProp
             <span><b style={{ color: TOKENS.elevated }}>▼ V1–V5</b> {locale === 'es' ? 'escalera de venta (la misma de la pestaña Tranches): V1–V3 BHT 70/75/80 en la primera debilidad · V4 bajo la SMA 50 · V5 tendencia rota' : 'sell ladder (same as the Tranches tab): V1–V3 BHT 70/75/80 on the first weakness · V4 below the 50-day SMA · V5 broken trend'} · <b style={{ color: TOKENS.risk }}>·C</b> {locale === 'es' ? 'ciclo por crisis de crédito' : 'credit-crisis cycle'}</span>
             <span><b style={{ color: TOKENS.risk }}>⚠</b> {locale === 'es' ? 'Riesgo: BHT ≥ 50 con el S&P 500 en tendencia bajista (abajo de su SMA 50 y 200); una por caída, salvo que el precio suba' : 'Risk: BHT ≥ 50 with the S&P 500 in a downtrend (below its 50- and 200-day SMA); once per decline unless price rises'}</span>
             <span><b style={{ color: TOKENS.caution }}>▲ Golden Cross</b> / <b className="text-slate-400">▼ Death Cross</b> {locale === 'es' ? 'SMA 50 cruza la SMA 200 del instrumento (el Death Cross solo con BHT ≥ 50: con BHT bajo llega tarde, cerca de los pisos)' : 'instrument 50-day SMA crosses its 200-day SMA (Death Cross only with BHT ≥ 50: with a low BHT it comes late, near bottoms)'}</span>
+            {instrument === 'tqqq' && (
+              <span><b style={{ color: SWITCH_COLOR }}>▼ →QQQ / ▲ →TQQQ</b> {locale === 'es'
+                ? 'interruptor de volatilidad de la estrategia TQQQ: con la volatilidad de 20 días de QQQ arriba de 30% lo invertido pasa a QQQ (franja fucsia) y regresa a TQQQ debajo de 25%'
+                : 'TQQQ strategy volatility switch: with QQQ 20-day volatility above 30% the invested part moves to QQQ (fuchsia band) and returns to TQQQ below 25%'}</span>
+            )}
             <span className="text-slate-500">{locale === 'es' ? 'Lectura del modelo, no recomendación.' : 'Model reading, not advice.'}</span>
           </div>
           {bhtPin.tip && bhtPin.tip.d !== bhtPin.pin?.d && daily && (() => {
