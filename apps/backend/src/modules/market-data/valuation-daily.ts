@@ -16,6 +16,8 @@ export type ValuationDaily = {
   qqq: (number | null)[]; tqqq: (number | null)[]; ndxPe: (number | null)[];
   cape: (number | null)[]; bht: (number | null)[];
   trend: (TrendCode | null)[];
+  /** Primer día con TQQQ real: antes, tqqq es sintético (backtesting/tqqq-synthetic.ts). */
+  tqqqRealFrom?: string | null;
 };
 export type TrendCode = 'U' | 'P' | 'R' | 'D';
 const TREND_CODE: Record<string, TrendCode> = { UPTREND: 'U', PULLBACK: 'P', REBOUND: 'R', DOWNTREND: 'D' };

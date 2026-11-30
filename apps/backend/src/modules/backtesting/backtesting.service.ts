@@ -861,7 +861,7 @@ export class BacktestingService {
     if (!ok) return { live: false, result: computeTranches(base, lastDate, 'half') };
     const add = <T,>(a: T[] | undefined, v: T) => [...(a ?? []), v];
     const s2: TrancheSeries = {
-      ...s, dates: add(s.dates, today), spx: add(s.spx, Number(spx.close)), qqq: add(s.qqq, Number(qqq.close)), tqqq: s.tqqq ? add(s.tqqq, null) : undefined,
+      ...s, dates: add(s.dates, today), spx: add(s.spx, Number(spx.close)), qqq: add(s.qqq, Number(qqq.close)), tqqq: s.tqqq ? add(s.tqqq, null) : undefined, tqqqExt: s.tqqqExt ? add(s.tqqqExt, null) : undefined,
       bht: add(s.bht, null), vix: add(s.vix, Number(vix.close)), vix3m: add(s.vix3m, Number(vix3m.close)), oas: add(s.oas, null),
       cape: add(s.cape, null), capeMedian20: add(s.capeMedian20, s.capeMedian20[s.capeMedian20.length - 1] ?? null),
     };
@@ -956,16 +956,26 @@ export class BacktestingService {
     await this.ensureStrategyFresh();
     const hit = this.strategyCache.get(key);
     if (hit) return hit;
-    const r = computeBhtDrawdowns(await this.strategySeries(), date, inst);
+    // TQQQ: antes de su inicio real (11-feb-2010), precios sintéticos (tqqq-synthetic.ts) para los episodios y el sistema.
+    const S = await this.strategySeries();
+    const PQ = inst === 'tqqq' ? await this.trancheSeries('qqq') : null;
+    let series = S;
+    if (PQ?.s.tqqqExt) {
+      const ext = new Map(PQ.s.dates.map((d, k) => [d, PQ.s.tqqqExt![k]] as const));
+      series = { ...S, px: { ...S.px, tqqq: S.dates.map((d, k) => S.px.tqqq[k] ?? ext.get(d) ?? null) } };
+    }
+    const r = computeBhtDrawdowns(series, date, inst);
     if (!r) return { error: 'not found' };
+    if (PQ?.s.tqqqRealFrom && r.date < PQ.s.tqqqRealFrom) (r as any).synthetic = { realFrom: PQ.s.tqqqRealFrom };
     // Sistema real desde la fecha (mismas escaleras que la gráfica y Tranches): S&P 500 → VOO; QQQ y TQQQ → señales de QQQ.
     // TQQQ: mismas operaciones (fechas, reglas y fracciones de la ruta QQQ) aplicadas al precio real de TQQQ.
     try {
       const P = await this.trancheSeries(inst === 'spx' ? 'voo' : 'qqq');
       if (inst === 'tqqq') {
         // Estrategia TQQQ: señales de QQQ + interruptor de volatilidad (tqqq-switch.ts); también sin él, para comparar.
-        r.system = P.s.tqqq ? systemSince(P, date, P.s.tqqq, 'tqqq', undefined, this.tqqqSwitch(P)) : null;
-        (r as any).systemNoSwitch = P.s.tqqq ? systemSince(P, date, P.s.tqqq, 'tqqq') : null;
+        const tq = P.s.tqqqExt ?? P.s.tqqq;
+        r.system = tq ? systemSince(P, date, tq, 'tqqq', undefined, this.tqqqSwitch(P)) : null;
+        (r as any).systemNoSwitch = tq ? systemSince(P, date, tq, 'tqqq') : null;
       } else r.system = systemSince(P, date);
     } catch { r.system = null; }
     this.strategyCache.set(key, r);

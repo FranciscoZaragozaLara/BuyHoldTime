@@ -8,7 +8,7 @@ import { Crown, Eye, EyeOff, LineChart as ChartIcon } from 'lucide-react';
 import { IndicatorDetails } from '@/services/api';
 import { TOKENS } from '@/lib/designTokens';
 import { getApiBase } from '@/lib/apiBase';
-import { athDrawdownLine, buildValuationChart, buyLadderMarkers, nearLadderMarkers, netLadderMarkers, sellLadderMarkers, signalMarkers, switchLadderMarkers, switchOffPeriods, thinMarkers, MARKER_MIN_PX, NET_COLOR, SWITCH_COLOR, type BuyLadderEvent, type SwitchLadderEvent, type DailyValuation, type Instrument, type NetLadderEvent, type SellLadderEvent, type T1NearStreak } from '@/lib/valuationChart';
+import { athDrawdownLine, buildValuationChart, buyLadderMarkers, nearLadderMarkers, netLadderMarkers, sellLadderMarkers, signalMarkers, switchLadderMarkers, switchOffPeriods, tqqqInceptionMarker, thinMarkers, SYNTH_COLOR, MARKER_MIN_PX, NET_COLOR, SWITCH_COLOR, type BuyLadderEvent, type SwitchLadderEvent, type DailyValuation, type Instrument, type NetLadderEvent, type SellLadderEvent, type T1NearStreak } from '@/lib/valuationChart';
 import { BHT_BANDS, bhtBandColor } from '@/components/backtesting/bhtBands';
 import { BhtDetailPopover, BhtHoverTip, useBhtDetail, useBhtPin } from '@/components/backtesting/BhtDetail';
 import { attachBhtChartPin, type BhtPinNav, type BhtPoint } from '@/components/backtesting/bhtChartPin';
@@ -165,8 +165,8 @@ export const MarketValueIndicatorClient: React.FC<MarketValueIndicatorClientProp
     const L = ladder[ladderRoute];
     return [...signalMarkers(points, locale, { buys: false }), ...buyLadderMarkers(L?.buys, times), ...netLadderMarkers(L?.net, times), ...nearLadderMarkers(L?.near, times), ...nearLadderMarkers(L?.near0, times, 'T0'), ...sellLadderMarkers(L?.sells, times),
       // Estrategia TQQQ: cambios del interruptor de volatilidad (solo en la gráfica de TQQQ).
-      ...(instrument === 'tqqq' ? switchLadderMarkers(L?.switches, times) : [])].sort((a, b) => a.time.localeCompare(b.time));
-  }, [points, locale, ladder, ladderRoute, instrument]);
+      ...(instrument === 'tqqq' ? [...switchLadderMarkers(L?.switches, times), ...tqqqInceptionMarker(daily?.tqqqRealFrom, times)] : [])].sort((a, b) => a.time.localeCompare(b.time));
+  }, [points, locale, ladder, ladderRoute, instrument, daily]);
   // Periodos de la estrategia TQQQ con la parte invertida en QQQ (franja fucsia de fondo).
   const switchOff = useMemo(() => (instrument === 'tqqq' ? switchOffPeriods(ladder.qqq?.switches) : []), [instrument, ladder]);
   // Caída desde el máximo (ATH o máximo de 5 años) para la línea y la badge de la gráfica.
@@ -296,7 +296,8 @@ export const MarketValueIndicatorClient: React.FC<MarketValueIndicatorClientProp
     // de cada sesión en pantalla; se recalcula al hacer zoom o desplazar (cruces y entradas tienen prioridad).
     let detachMarkers = () => {};
     if (showSp500Price) {
-      sp500Series.setData(line('sp500Price'));
+      // TQQQ sintético (antes de su inicio real) en otro color.
+      sp500Series.setData(chartPoints.map((p) => (p.sp500Price == null ? { time: p.time } : p.synthetic ? { time: p.time, value: p.sp500Price, color: SYNTH_COLOR } : { time: p.time, value: p.sp500Price })));
       const markerApi = createSeriesMarkers(sp500Series, []);
       const idxOf = new Map(chartPoints.map((p, k) => [p.time, k]));
       const applyMarkers = () => {
@@ -613,7 +614,7 @@ export const MarketValueIndicatorClient: React.FC<MarketValueIndicatorClientProp
               </button>
             ))}
           </div>
-          {instrument !== 'spx' && <span className="text-slate-500">{locale === 'es' ? 'Desde 1999 (QQQ) / 2010 (TQQQ). El CAPE es del S&P 500.' : 'Since 1999 (QQQ) / 2010 (TQQQ). CAPE is the S&P 500\'s.'}</span>}
+          {instrument !== 'spx' && <span className="text-slate-500">{locale === 'es' ? 'Desde 1999 (QQQ) / 2010 (TQQQ real; antes, sintético). El CAPE es del S&P 500.' : 'Since 1999 (QQQ) / 2010 (real TQQQ; synthetic before). CAPE is the S&P 500\'s.'}</span>}
         </div>
         <div className="flex flex-wrap gap-4 text-xs bg-slate-900/40 p-4 rounded-xl border border-slate-900 min-h-[104px] md:h-[104px] content-start">
           <button
@@ -754,6 +755,11 @@ export const MarketValueIndicatorClient: React.FC<MarketValueIndicatorClientProp
             <span><b style={{ color: TOKENS.elevated }}>▼ V1–V5</b> {locale === 'es' ? 'escalera de venta (la misma de la pestaña Tranches): V1–V3 BHT 70/75/80 en la primera debilidad · V4 bajo la SMA 50 · V5 tendencia rota' : 'sell ladder (same as the Tranches tab): V1–V3 BHT 70/75/80 on the first weakness · V4 below the 50-day SMA · V5 broken trend'} · <b style={{ color: TOKENS.risk }}>·C</b> {locale === 'es' ? 'ciclo por crisis de crédito' : 'credit-crisis cycle'}</span>
             <span><b style={{ color: TOKENS.risk }}>⚠</b> {locale === 'es' ? 'Riesgo: BHT ≥ 50 con el S&P 500 en tendencia bajista (abajo de su SMA 50 y 200); una por caída, salvo que el precio suba' : 'Risk: BHT ≥ 50 with the S&P 500 in a downtrend (below its 50- and 200-day SMA); once per decline unless price rises'}</span>
             <span><b style={{ color: TOKENS.caution }}>▲ Golden Cross</b> / <b className="text-slate-400">▼ Death Cross</b> {locale === 'es' ? 'SMA 50 cruza la SMA 200 del instrumento (el Death Cross solo con BHT ≥ 50: con BHT bajo llega tarde, cerca de los pisos)' : 'instrument 50-day SMA crosses its 200-day SMA (Death Cross only with BHT ≥ 50: with a low BHT it comes late, near bottoms)'}</span>
+            {instrument === 'tqqq' && (
+              <span><b style={{ color: SYNTH_COLOR }}>━ {locale === 'es' ? 'TQQQ sintético' : 'Synthetic TQQQ'}</b> {locale === 'es'
+                ? `antes de su inicio real (${daily?.tqqqRealFrom ?? '2010-02-11'}): 3× el rendimiento diario de QQQ menos el financiamiento (tasa a 3 meses + 0.47%) y la comisión de 0.95% anual; error de seguimiento ~3% anual contra el real 2010–2026. Ilustrativo, no son precios cotizados; las escaleras, el interruptor, Tranches y Drawdowns lo usan para simular desde 1999.`
+                : `before its real start (${daily?.tqqqRealFrom ?? '2010-02-11'}): 3× QQQ's daily return minus financing (3-month rate + 0.47%) and the 0.95% annual fee; ~3% annual tracking error against the real fund 2010–2026. Illustrative, not quoted prices; the ladders, the switch, Tranches and Drawdowns use it to simulate since 1999.`}</span>
+            )}
             {instrument === 'tqqq' && (
               <span><b style={{ color: SWITCH_COLOR }}>▼ →QQQ / ▲ →TQQQ</b> {locale === 'es'
                 ? 'interruptor de volatilidad de la estrategia TQQQ: con la volatilidad de 20 días de QQQ arriba de 30% lo invertido pasa a QQQ (franja fucsia) y regresa a TQQQ debajo de 25% · '

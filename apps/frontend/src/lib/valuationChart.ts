@@ -13,6 +13,8 @@ export type DailyValuation = {
   qqq?: (number | null)[]; tqqq?: (number | null)[]; ndxPe?: (number | null)[];
   /** Régimen tendencial del S&P 500 en una letra: U alcista · P corrección · R rebote · D bajista. */
   trend?: (string | null)[];
+  /** Primer día con TQQQ real (11-feb-2010): antes, tqqq es sintético (3× QQQ diario − financiamiento − comisión). */
+  tqqqRealFrom?: string | null;
 };
 /** Instrumento de la gráfica: precio, SMA y P/E son los suyos; CAPE y BHT son del mercado (independientes). */
 export type Instrument = 'spx' | 'ndx' | 'tqqq';
@@ -28,6 +30,8 @@ export type ChartPoint = {
   bht?: number;
   /** Régimen tendencial del S&P 500 del día (letra U/P/R/D o código completo). */
   trend?: string;
+  /** Precio sintético (TQQQ antes de su inicio real). */
+  synthetic?: boolean;
 };
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -63,6 +67,7 @@ export function buildValuationChart(monthly: MonthlyRow[], daily: DailyValuation
   if (!daily || !cutMonth) return out;
   const d50 = smaWindow(50), d200 = smaWindow(200);
   const prices = daily[PRICE_KEY[instrument]] ?? [];
+  const realFrom = instrument === 'tqqq' ? daily.tqqqRealFrom ?? null : null;
   const pes = daily[PE_KEY[instrument]] ?? [];
   daily.dates.forEach((d, i) => {
     if (d < firstDaily!) return;
@@ -72,6 +77,7 @@ export function buildValuationChart(monthly: MonthlyRow[], daily: DailyValuation
       time: d, daily: true,
       sp500Price: px, peRatio: pes[i] ?? undefined, shillerPe: daily.cape[i] ?? undefined, bht: daily.bht?.[i] ?? undefined,
       trend: daily.trend?.[i] ?? undefined,
+      ...(realFrom && d < realFrom && px != null ? { synthetic: true } : {}),
       sp500PriceMa50: s50 != null ? r2(s50) : undefined,
       sp500PriceMa200: s200 != null ? r2(s200) : undefined,
     });
@@ -172,6 +178,14 @@ export function switchOffPeriods(events: SwitchLadderEvent[] | null | undefined)
     if (f < 1) out.push({ from: e.date, to: null, frac: f });
   }
   return out;
+}
+
+/** Color de la línea de TQQQ en su tramo sintético (antes del 11-feb-2010). */
+export const SYNTH_COLOR = '#a78bfa';
+/** Marca «TQQQ real» en el primer día cotizado (solo si la gráfica lo incluye). */
+export function tqqqInceptionMarker(realFrom: string | null | undefined, times?: Set<string>): SignalMarker[] {
+  if (!realFrom || (times && !times.has(realFrom))) return [];
+  return [{ time: realFrom, position: 'aboveBar', shape: 'circle', color: '#94a3b8', text: 'TQQQ real →', size: 0.6, kind: 'near', priority: 2.9 }];
 }
 
 export function sellLadderMarkers(events: SellLadderEvent[] | null | undefined, times?: Set<string>): SignalMarker[] {
@@ -362,7 +376,8 @@ export function thinMarkers<T extends Pick<SignalMarker, 'time' | 'kind' | 'prio
 /** Línea de caída desde el máximo: del pico (ATH, o máximo de 5 años si el ATH tiene más de 5 años) al último precio. */
 export function athDrawdownLine(points: ChartPoint[]): (AthDrawdown & { from: { time: string; value: number }; to: { time: string; value: number } }) | null {
   const hist = new Map<string, number>();
-  for (const p of points) if (p.sp500Price != null) hist.set(p.time, p.sp500Price);
+  // Solo precios reales: el TQQQ sintético anterior a 2010 no cuenta para el máximo histórico.
+  for (const p of points) if (p.sp500Price != null && !p.synthetic) hist.set(p.time, p.sp500Price);
   const dd = athDrawdown(hist, null);
   if (!dd) return null;
   const lastTime = [...hist.keys()].reduce((a, b) => (b > a ? b : a));

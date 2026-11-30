@@ -11,6 +11,7 @@ import { CREDIT_BASE, creditFromBaa } from './thermo-history';
 import { spliceSeries } from '../market-data/valuation-daily';
 import { withProvisional } from './provisional-series';
 
+import { synthTqqq } from './tqqq-synthetic';
 export type TrancheRoute = 'voo' | 'qqq';
 /** Corrección sectorial (solo cae el Nasdaq y el S&P no confirma): T1 a medio tamaño o con un voto extra. */
 export type SectorRule = 'half' | 'extraVote';
@@ -22,6 +23,10 @@ export type TrancheSeries = {
   qqq: (number | null)[];
   /** TQQQ real (desde 2010): solo para su caída desde ATH; las señales usan QQQ. */
   tqqq?: (number | null)[];
+  /** TQQQ real y, antes de su inicio, sintético desde 1999 (tqqq-synthetic.ts): para simular la mezcla y la estrategia
+   *  TQQQ. tqqqRealFrom = primer día con precio real. */
+  tqqqExt?: (number | null)[];
+  tqqqRealFrom?: string | null;
   vix: (number | null)[];
   vix3m: (number | null)[];
   oas: (number | null)[];
@@ -176,6 +181,8 @@ export type TranchesResult = {
   };
   /** Caída desde el máximo histórico a esa fecha (máximo de 5 años si el ATH tiene más de 5 años), como las cards. */
   ath: { spx: AthAt | null; qqq: AthAt | null; tqqq: AthAt | null };
+  /** Fecha anterior al inicio real de TQQQ: la mezcla 1×/3× usa TQQQ sintético. */
+  tqqqSynthetic?: boolean;
   tranches: TrancheState[];
   deployed: number; leverage: number; avgPrice: number | null; captured: number | null;
   /** P&L ponderado de lo desplegado (precio de referencia y mezcla real). */
@@ -514,7 +521,9 @@ export function computeTranches(P: PreparedTranches, date: string, sectorRule: S
     const lev3x = f?.backup ? 0 : C.lev3x[id];
     const ret = (a: Num, b: Num) => (a != null && b != null && a > 0 ? (b / a - 1) * 100 : null);
     const pnl = f ? ret(px[f.k], px[D]) : null;
-    const r3 = f && dual && s.tqqq ? ret(s.tqqq[f.k], s.tqqq[D]) : null;
+    // La mezcla 1×/3× con TQQQ real o, antes de 2010, sintético (tqqqSynthetic avisa).
+    const t3 = s.tqqqExt ?? s.tqqq;
+    const r3 = f && dual && t3 ? ret(t3[f.k], t3[D]) : null;
     const pnlMix = pnl == null ? null : lev3x === 0 ? pnl : r3 != null ? (1 - lev3x) * pnl + lev3x * r3 : null;
     return {
       id, weight: C.weights[id], size: f?.size ?? 0, lev3x,
@@ -557,6 +566,7 @@ export function computeTranches(P: PreparedTranches, date: string, sectorRule: S
       t1Near: nearAtD, t0Near: near0AtD,
     },
     ath: { spx: athAt(s.dates, P.spx, D), qqq: dual ? athAt(s.dates, P.qqq, D) : null, tqqq: dual && s.tqqq ? athAt(s.dates, s.tqqq, D) : null },
+    tqqqSynthetic: dual && !!s.tqqqRealFrom && s.dates[D] < s.tqqqRealFrom,
     tranches, deployed, leverage, avgPrice, captured, pnl: wavg('pnl'), pnlMix: wavg('pnlMix'),
   };
 }
@@ -590,13 +600,14 @@ type Rows = Array<{ d: string; v: unknown }>;
 export async function loadTrancheSeries(query: (sql: string) => Promise<Rows>): Promise<TrancheSeries> {
   const toMap = (r: Rows) => new Map(r.filter((x) => x.v != null).map((x) => [x.d, Number(x.v)] as [string, number]));
   const md = (t: string) => query(`SELECT date::text AS d, close AS v FROM bt_market_data WHERE ticker = '${t}' AND date >= '1989-01-01'`).then(toMap);
-  const [spx, vixF, vixY, vix3m, oasBaa, tqqq, qOld, qNew, capeD, capeM, bht] = await Promise.all([
+  const [spx, vixF, vixY, vix3m, oasBaa, tqqq, qOld, qNew, capeD, capeM, bht, rate3m] = await Promise.all([
     md('^GSPC'), md('VIXCLS'), md('^VIX'), md('^VIX3M'), md(CREDIT_BASE), md('TQQQ'),
     query(`SELECT h.date::text AS d, h.close AS v FROM historical_prices h JOIN tickers t ON t.id = h.ticker_id WHERE t.symbol = 'QQQ'`).then(toMap),
     md('QQQ'),
     query(`SELECT date::text AS d, cape AS v FROM bt_shiller_daily`).then(toMap),
     query(`SELECT h.date::text AS d, h.value AS v FROM indicator_histories h JOIN indicators i ON i.id = h.indicator_id WHERE i.key = 'schiller_pe'`).then(toMap),
     query(`SELECT date::text AS d, value AS v FROM bt_thermo_history`).then(toMap),
+    md('DGS3MO'),
   ]);
   const vix = withProvisional(vixF, vixY);
   const oas = creditFromBaa(oasBaa)!; // serie de crédito del modelo (1.913477 × BAA10Y)
@@ -608,7 +619,8 @@ export async function loadTrancheSeries(query: (sql: string) => Promise<Rows>): 
   const lastM = [...monthly.keys()].sort().pop() ?? '';
   for (const [d, v] of [...capeD].sort((a, b) => a[0].localeCompare(b[0]))) if (d.slice(0, 7) > lastM) monthly.set(d.slice(0, 7), v);
   const at = (m: Map<string, number>) => dates.map((d) => m.get(d) ?? null);
-  return { dates, spx: at(spx), qqq: at(qqq), tqqq: at(tqqq), bht: at(bht), vix: at(vix), vix3m: at(vix3m), oas: at(oas), cape: at(capeD), capeMedian20: capeMedian20(dates, monthly) };
+  const ext = synthTqqq(dates, at(qqq), at(rate3m), at(tqqq));
+  return { dates, spx: at(spx), qqq: at(qqq), tqqq: at(tqqq), tqqqExt: ext.px, tqqqRealFrom: ext.realFrom, bht: at(bht), vix: at(vix), vix3m: at(vix3m), oas: at(oas), cape: at(capeD), capeMedian20: capeMedian20(dates, monthly) };
 }
 
 // ── Tranches de VENTA ─────────────────────────────────────────────────────────────────────────────────────────────

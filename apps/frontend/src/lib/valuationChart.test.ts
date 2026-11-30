@@ -1,6 +1,6 @@
 import { TOKENS } from './designTokens';
 import { describe, expect, it } from 'vitest';
-import { athDrawdownLine, buildValuationChart, buyLadderMarkers, nearLadderMarkers, mergeBuyLabels, mergeSellLabels, netLadderMarkers, NET_COLOR, sellLadderMarkers, signalMarkers, signalState, switchLadderMarkers, switchOffPeriods, SWITCH_COLOR, thinMarkers, DEATH_CROSS_MIN_BHT, MERGED_MARKER_SIZE, CROSS_MIN_SESSIONS, SIGNAL_REPEAT, type ChartPoint, type DailyValuation, type MonthlyRow } from './valuationChart';
+import { athDrawdownLine, buildValuationChart, buyLadderMarkers, nearLadderMarkers, mergeBuyLabels, mergeSellLabels, netLadderMarkers, NET_COLOR, sellLadderMarkers, signalMarkers, signalState, switchLadderMarkers, switchOffPeriods, SWITCH_COLOR, thinMarkers, tqqqInceptionMarker, DEATH_CROSS_MIN_BHT, MERGED_MARKER_SIZE, CROSS_MIN_SESSIONS, SIGNAL_REPEAT, type ChartPoint, type DailyValuation, type MonthlyRow } from './valuationChart';
 
 const monthly: MonthlyRow[] = [
   { date: '1989-11', sp500Price: 340, peRatio: 14, shillerPe: 17 },
@@ -251,5 +251,20 @@ describe('interruptor de volatilidad de TQQQ en la gráfica', () => {
     expect(switchOffPeriods(h)).toEqual([{ from: '2009-01-02', to: '2009-01-20', frac: 0 }, { from: '2009-01-20', to: '2009-05-01', frac: 0.5 }]);
     expect(switchLadderMarkers(h).map((m) => m.text)).toEqual(['→QQQ', '→½TQQQ', '→TQQQ']);
     expect(switchOffPeriods([])).toEqual([]);
+  });
+});
+
+describe('TQQQ sintético antes de su inicio real', () => {
+  const daily: DailyValuation = {
+    dates: ['2000-03-10', '2010-02-10', '2010-02-11', '2010-02-12'], spx: [1500, 1100, 1100, 1110], pe: [30, 20, 20, 20], cape: [44, 20, 20, 20],
+    tqqq: [90, 0.2, 0.21, 0.22], tqqqRealFrom: '2010-02-11',
+  };
+  it('marca los puntos sintéticos y el ATH solo usa precios reales', () => {
+    const pts = buildValuationChart([], daily, 'tqqq');
+    expect(pts.map((p) => !!p.synthetic)).toEqual([true, true, false, false]);
+    expect(athDrawdownLine(pts)?.ath).toBe(0.22);
+    expect(buildValuationChart([], daily, 'ndx').some((p) => p.synthetic)).toBe(false);
+    expect(tqqqInceptionMarker('2010-02-11', new Set(['2010-02-11']))[0]).toMatchObject({ text: 'TQQQ real →' });
+    expect(tqqqInceptionMarker('2010-02-11', new Set(['2010-02-12']))).toEqual([]);
   });
 });
