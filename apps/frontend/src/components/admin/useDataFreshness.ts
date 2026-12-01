@@ -8,7 +8,9 @@ export type FreshnessStatus = 'fresh' | 'late' | 'stale' | 'missing';
 export type SourceFreshness = {
   id: string; type: 'api' | 'file' | 'scraper' | 'computed'; cadence: 'daily' | 'weekly' | 'monthly' | 'quarterly';
   lateDays: number; staleDays: number; lastDate: string | null; ageDays: number | null; status: FreshnessStatus;
-  series: { series: string; lastDate: string | null; status: FreshnessStatus }[]; error?: string;
+  /** Cuándo llegó el último dato (publicación ±1 día) y si lastDate es el periodo o ya la fecha de publicación. */
+  publishedAt?: string | null; dateKind?: 'period' | 'published';
+  series: { series: string; lastDate: string | null; publishedAt?: string | null; status: FreshnessStatus }[]; error?: string;
   expectedBy: string | null; lastOkAt: string | null; runFailing: boolean;
   lastRun: { status: 'ok' | 'partial' | 'error'; process: string; finishedAt: string; rows: number | null; message: string | null } | null;
 };

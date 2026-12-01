@@ -30,6 +30,14 @@ describe('data-freshness', () => {
     expect(evaluateSource(cpi, [{ series: 'CPIAUCSL', d: '2026-08-01' }], '2026-11-20').status).toBe('stale');
   });
 
+  test('fecha de publicación: la del dato que define la fuente', () => {
+    const gdp = DATA_SOURCES.find((s) => s.id === 'fred_gdp')!;
+    const r = evaluateSource(gdp, [{ series: 'GDP', d: '2026-07-01', p: '2026-10-29' }, { series: 'GDPC1', d: '2026-07-01', p: '2026-10-29' }], '2026-12-01');
+    expect(r).toMatchObject({ lastDate: '2026-07-01', publishedAt: '2026-10-29', dateKind: 'period' });
+    expect(r.series[0].publishedAt).toBe('2026-10-29');
+    expect(evaluateSource(DATA_SOURCES.find((s) => s.id === 'sec_edgar')!, [{ series: 'filedDate', d: '2026-11-10' }], '2026-12-01')).toMatchObject({ publishedAt: null, dateKind: 'published' });
+  });
+
   test('PIB: el 3T (fechado 1-jul) sigue al día hasta que sale el 4T a fines de enero', () => {
     const gdp = DATA_SOURCES.find((s) => s.id === 'fred_gdp')!;
     // 1-dic-2026: el 3T salió el 29-oct y el 4T sale ~29-ene-2027 (antes se marcaba atrasado desde el 28-nov)

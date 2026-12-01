@@ -15,7 +15,7 @@ export class DataFreshnessService {
     const sources = await Promise.all(DATA_SOURCES.map(async (cfg) => {
       const run = toRunInfo(runsBySource.get(cfg.id));
       try {
-        const rows = await this.prisma.$queryRawUnsafe<{ series: string; d: string | null }[]>(cfg.sql);
+        const rows = await this.prisma.$queryRawUnsafe<{ series: string; d: string | null; p?: string | null }[]>(cfg.sql);
         return evaluateSource(cfg, rows, today, undefined, run);
       } catch (e: any) {
         return evaluateSource(cfg, [], today, String(e?.message ?? e).slice(0, 200), run);

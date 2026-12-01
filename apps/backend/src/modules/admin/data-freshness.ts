@@ -17,16 +17,21 @@ export interface SourceConfig {
   cadence: Cadence;
   lateDays: number;
   staleDays: number;
-  /** SQL que devuelve filas { series: text, d: text 'YYYY-MM-DD' } (una por serie). */
+  /** SQL que devuelve filas { series, d: 'YYYY-MM-DD', p?: fecha en que llegó ese último dato } (una por serie). */
   sql: string;
+  /** 'period' (por defecto): d es la fecha del periodo (FRED fecha el mes/trimestre con su día 1); 'published': d ya es
+   *  la fecha de publicación (p. ej. la presentación del 10-Q/10-K en EDGAR). */
+  dateKind?: 'period' | 'published';
   /** Series de bt_market_data que pertenecen a la fuente (para registrar corridas por serie). */
   series?: string[];
   /** Umbrales propios [lateDays, staleDays] de series con otro ritmo dentro de la fuente (p. ej. WTI semanal en FRED diario). */
   seriesDays?: Record<string, [number, number]>;
 }
 
+// Último dato de cada serie y cuándo llegó a la BD (created_at de esa fila; los crons revisan a diario, así que es la
+// fecha de publicación con ~1 día de margen; una revisión posterior actualiza el valor pero no esta fecha).
 const mdMax = (source: string | null, tickers: string[]) =>
-  `SELECT ticker AS series, max(date)::date::text AS d FROM bt_market_data WHERE ticker IN (${tickers.map((t) => `'${t}'`).join(', ')})${source ? ` AND source LIKE '${source}'` : ''} GROUP BY ticker`;
+  `SELECT DISTINCT ON (ticker) ticker AS series, date::date::text AS d, created_at::date::text AS p FROM bt_market_data WHERE ticker IN (${tickers.map((t) => `'${t}'`).join(', ')})${source ? ` AND source LIKE '${source}'` : ''} ORDER BY ticker, date DESC`;
 
 export const DATA_SOURCES: SourceConfig[] = [
   { id: 'stock_prices', type: 'api', cadence: 'daily', lateDays: 4, staleDays: 8,
@@ -56,7 +61,8 @@ export const DATA_SOURCES: SourceConfig[] = [
     sql: mdMax('finra', ['FINRA_DEBIT']), series: ['FINRA_DEBIT'] },
   // Shiller publica el mes M−1 hacia el día 3 de M: el siguiente E10 llega ~63 días después del día 1 del que se tiene.
   { id: 'shiller_cape', type: 'file', cadence: 'monthly', lateDays: 68, staleDays: 100,
-    sql: `SELECT 'E10 (ie_data.xls)' AS series, max(e10_month)::text AS d FROM bt_shiller_daily` },
+    // p: primer día en que el CAPE registrado usó ese E10 (cuando Shiller lo publicó).
+    sql: `SELECT 'E10 (ie_data.xls)' AS series, max(e10_month)::text AS d, (SELECT min(date)::text FROM bt_shiller_daily WHERE e10_month = (SELECT max(e10_month) FROM bt_shiller_daily)) AS p FROM bt_shiller_daily` },
   // EPS estimado del S&P 500: P/E estimado de Birinyi (tabla de WSJ, viernes) → cron diario de market-sync.
   { id: 'spx_fwd_eps', type: 'scraper', cadence: 'weekly', lateDays: 10, staleDays: 21,
     sql: mdMax(null, ['SPX_FWD_EPS']), series: ['SPX_FWD_EPS'] },
@@ -66,7 +72,7 @@ export const DATA_SOURCES: SourceConfig[] = [
   // EPS del S&P 500 a 12 meses: columna E de ie_data.xls (Shiller), cargada por daily_update.py.
   { id: 'spx_eps', type: 'file', cadence: 'quarterly', lateDays: 200, staleDays: 280,
     sql: mdMax(null, ['SPX_EPS']), series: ['SPX_EPS'] },
-  { id: 'sec_edgar', type: 'api', cadence: 'quarterly', lateDays: 60, staleDays: 100,
+  { id: 'sec_edgar', type: 'api', cadence: 'quarterly', lateDays: 60, staleDays: 100, dateKind: 'published',
     sql: `SELECT 'filedDate (10-Q/10-K)' AS series, max(e->>'filedDate') AS d FROM tickers, jsonb_array_elements(COALESCE(historical_eps_quarterly::jsonb, '[]'::jsonb)) e WHERE e->>'source' = 'EDGAR'` },
   // GuruFocus Scrapper corre a diario (cron 6 AM en su repo) y rota los tickers.
   { id: 'gurufocus', type: 'scraper', cadence: 'daily', lateDays: 3, staleDays: 7,
@@ -92,9 +98,12 @@ export interface SourceFreshness {
   id: string; type: SourceType; cadence: Cadence; lateDays: number; staleDays: number;
   /** Fecha del dato más atrasado entre sus series (la fuente está tan fresca como su peor serie). */
   lastDate: string | null;
+  /** Cuándo llegó ese dato (publicación, ±1 día); null si la fuente no lo registra. */
+  publishedAt: string | null;
+  dateKind: 'period' | 'published';
   ageDays: number | null;
   status: FreshnessStatus;
-  series: { series: string; lastDate: string | null; status: FreshnessStatus }[];
+  series: { series: string; lastDate: string | null; publishedAt: string | null; status: FreshnessStatus }[];
   /** Fecha a partir de la cual la fuente pasa a "atrasada" si no llega un dato nuevo (lastDate + lateDays). */
   expectedBy: string | null;
   /** Última corrida registrada en data_source_runs (fase 2) y la última exitosa. */
@@ -116,14 +125,15 @@ const ISO = /^\d{4}-\d{2}-\d{2}/;
 
 /** Filas de la consulta → resultado de la fuente. */
 export function evaluateSource(
-  cfg: SourceConfig, rows: { series: string; d: string | null }[], today: string, error?: string,
+  cfg: SourceConfig, rows: { series: string; d: string | null; p?: string | null }[], today: string, error?: string,
   run: { lastRun: LastRun | null; lastOkAt: string | null } = { lastRun: null, lastOkAt: null },
 ): SourceFreshness {
   const days = (name: string) => cfg.seriesDays?.[name] ?? [cfg.lateDays, cfg.staleDays];
   const series = rows.map((r) => {
     const d = r.d && ISO.test(r.d) ? r.d.slice(0, 10) : null;
     const [late, stale] = days(r.series);
-    return { series: r.series, lastDate: d, status: freshnessStatus(d, today, late, stale) };
+    const p = r.p && ISO.test(r.p) ? r.p.slice(0, 10) : null;
+    return { series: r.series, lastDate: d, publishedAt: p, status: freshnessStatus(d, today, late, stale) };
   });
   const dates = series.map((s) => s.lastDate).filter((d): d is string => d != null).sort();
   const lastDate = series.length && dates.length === series.length ? dates[0] : null;
@@ -134,6 +144,9 @@ export function evaluateSource(
   return {
     id: cfg.id, type: cfg.type, cadence: cfg.cadence, lateDays: cfg.lateDays, staleDays: cfg.staleDays,
     lastDate, ageDays: lastDate ? daysBetween(lastDate, today) : null,
+    // Publicación del dato que define la fuente (el más atrasado; si varias series lo comparten, la más reciente).
+    publishedAt: series.filter((x) => x.lastDate === lastDate && x.publishedAt).map((x) => x.publishedAt!).sort().pop() ?? null,
+    dateKind: cfg.dateKind ?? 'period',
     status: error ? 'missing' : worst,
     series,
     expectedBy: lastDate ? expected : null,

@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Activity, RefreshCw } from 'lucide-react';
 import { useDataFreshness, type FreshnessStatus } from './useDataFreshness';
 import { timeAgo } from '@/lib/timeAgo';
+import { periodLabel, shortDay } from '@/lib/freshnessPeriod';
 
 const STATUS_CLS: Record<FreshnessStatus, string> = {
   fresh: 'bg-favorable-500/10 text-favorable-300 border-favorable-500/30',
@@ -35,7 +36,6 @@ export function DataFreshnessCard() {
   const fmtDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(loc === 'es' ? 'es-MX' : 'en-US', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
   // Primero las vencidas/sin dato, luego las que tienen la última corrida en error, luego atrasadas.
   const sources = q.data ? [...q.data.sources].sort((a, b) => (ORDER[a.status] - ORDER[b.status]) || (Number(b.runFailing) - Number(a.runFailing))) : [];
-  const monthLabel = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(loc === 'es' ? 'es-MX' : 'en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 
   return (
     <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
@@ -82,14 +82,23 @@ export function DataFreshnessCard() {
                       <td className="py-2 pr-3 text-slate-400">{t(`src.${s.id}.feeds`)}</td>
                       <td className="py-2 pr-3 text-slate-400 whitespace-nowrap" title={t('thresholds', { late: s.lateDays, stale: s.staleDays })}>{t(`cadence.${s.cadence}`)}</td>
                       <td className="py-2 pr-3 text-right font-mono text-slate-200 whitespace-nowrap">
-                        {!s.lastDate ? '—' : s.cadence === 'daily' ? fmtDate(s.lastDate) : (
+                        {/* Periodo del dato (FRED fecha mes y trimestre con su día 1: «jul 2026» trimestral es el 3T), cuándo se
+                            publicó (llegó a la BD) y cuándo se espera el siguiente. */}
+                        {!s.lastDate ? '—' : s.dateKind === 'published' ? (
+                          <div>{t('filed', { d: shortDay(s.lastDate, loc) })}</div>
+                        ) : s.cadence === 'daily' ? fmtDate(s.lastDate) : (
                           <>
-                            <div className="capitalize">{monthLabel(s.lastDate)}</div>
+                            <div>{periodLabel(s.lastDate, s.cadence, loc)}</div>
+                            {s.publishedAt && <div className="text-[10px] text-slate-400 font-sans" title={t('publishedTip')}>{t('published', { d: shortDay(s.publishedAt, loc) })}</div>}
                             {s.expectedBy && <div className="text-[10px] text-slate-500 font-sans">{t('expectedBy', { d: fmtDate(s.expectedBy) })}</div>}
                           </>
                         )}
                       </td>
-                      <td className="py-2 pr-3 text-right font-mono text-slate-400 whitespace-nowrap">{s.ageDays != null ? t('days', { n: s.ageDays }) : '—'}</td>
+                      <td className="py-2 pr-3 text-right font-mono text-slate-400 whitespace-nowrap" title={t('ageTip')}>
+                        {s.ageDays != null ? t('days', { n: s.ageDays }) : '—'}
+                        {/* Mensuales y trimestrales: la antigüedad cuenta desde el inicio del periodo; también desde la publicación. */}
+                        {s.publishedAt && s.cadence !== 'daily' && q.data && <div className="text-[10px] font-sans text-slate-500">{t('sincePublished', { n: Math.max(0, Math.round((Date.parse(`${q.data.today}T00:00:00Z`) - Date.parse(`${s.publishedAt}T00:00:00Z`)) / 864e5)) })}</div>}
+                      </td>
                       <td className="py-2 pr-3 whitespace-nowrap" title={s.lastRun?.message ?? undefined}>
                         {s.lastRun ? (
                           <span className={RUN_CLS[s.lastRun.status]}>
@@ -105,7 +114,7 @@ export function DataFreshnessCard() {
                         <td colSpan={8} className="px-4 py-2 space-y-1.5">
                           {s.series.length > 1 && (
                             <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px]">
-                              {s.series.map((x) => <span key={x.series} className="text-slate-400">{STATUS_DOT[x.status]} {x.series} <span className="text-slate-200">{x.lastDate ?? '—'}</span></span>)}
+                              {s.series.map((x) => <span key={x.series} className="text-slate-400">{STATUS_DOT[x.status]} {x.series} <span className="text-slate-200">{x.lastDate ? (s.cadence === 'daily' || s.dateKind === 'published' ? x.lastDate : periodLabel(x.lastDate, s.cadence, loc)) : '—'}</span>{x.publishedAt && s.cadence !== 'daily' && <span className="font-sans text-slate-500" title={t('publishedTip')}> · {t('published', { d: shortDay(x.publishedAt, loc) })}</span>}</span>)}
                             </div>
                           )}
                           {s.lastRun && (
