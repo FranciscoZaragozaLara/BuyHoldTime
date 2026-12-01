@@ -268,7 +268,7 @@ export function DrawdownChart({ data }: { data: Record<string, { date: string; d
   return (
     <div className="w-full h-[260px] bg-slate-900 border border-slate-800 rounded-xl p-4">
       <h3 className="font-semibold mb-2 text-slate-100">{tb('drawdown')}</h3>
-      <ResponsiveContainer width="100%" height="90%">
+      <ResponsiveContainer width="100%" height="90%" initialDimension={{ width: 1, height: 200 }}>
         <AreaChart data={merged}>
           <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" />
           <XAxis dataKey="date" tick={{ fontSize: 10, fill: '#94a3b8' }} interval="preserveStartEnd" tickFormatter={(v:string)=> new Date(v).toLocaleDateString('es-ES',{month:'short', year:'2-digit'})} />

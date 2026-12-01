@@ -66,9 +66,10 @@ export const IndexSparklineCard: React.FC<IndexSparklineCardProps> = ({
         </span>
       </div>
 
+      {/* initialDimension: tamaño inicial válido; sin él Recharts avisa width(-1)/height(-1) en el primer render (servidor y antes de medir). */}
       <div className="h-12 w-full">
         {sparklineData && sparklineData.length > 0 ? (
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 1, height: 48 }}>
             <AreaChart data={sparklineData} margin={{ top: 2, right: 0, bottom: 2, left: 0 }}>
               {/* Escala ajustada al rango de la serie (con eje desde 0 los precios se veían planos). */}
               <YAxis hide domain={[(min: number) => min - (Math.abs(min) * 0.002 || 1), (max: number) => max + (Math.abs(max) * 0.002 || 1)]} />

@@ -354,7 +354,7 @@ export function CalculatorPanel({ compact = false }: { compact?: boolean } = {})
         </div>
         <div className="w-full h-[320px]">
           {rows.length === 0 ? <div className="h-full flex items-center justify-center text-xs text-slate-500">{t.noRows}</div> : (
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 1, height: 320 }}>
               <ComposedChart data={rows} margin={{ top: 16, right: 16, left: 4, bottom: 8 }}>
                 <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" />
                 <XAxis dataKey="year" tick={{ fontSize: 11, fill: '#94a3b8' }} label={{ value: t.yearAxis, position: 'insideBottom', offset: -2, fill: '#64748b', fontSize: 11 }} />
