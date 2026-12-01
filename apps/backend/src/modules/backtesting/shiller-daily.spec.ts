@@ -49,7 +49,9 @@ describe('buildShillerUpsertBatches', () => {
     expect(batches[0].text).toContain(`$${width + 1}::date`);
     expect(batches[0].text).toContain('ON CONFLICT ("date") DO UPDATE');
     // registrado congelado en días cerrados desde SHILLER_LIVE_SINCE; ajustado siempre se actualiza
-    expect(batches[0].text).toContain(`"cape" = CASE WHEN "bt_shiller_daily"."date" >= DATE '${SHILLER_LIVE_SINCE}' AND "bt_shiller_daily"."date" < CURRENT_DATE - 1 THEN "bt_shiller_daily"."cape" ELSE EXCLUDED."cape" END`);
+    // Congela en cuanto el día termina en Nueva York (no «hoy − 1» en UTC, que dejaba abierto el día anterior).
+    expect(batches[0].text).toContain(`"cape" = CASE WHEN "bt_shiller_daily"."date" >= DATE '${SHILLER_LIVE_SINCE}' AND "bt_shiller_daily"."date" < (now() AT TIME ZONE 'America/New_York')::date THEN "bt_shiller_daily"."cape" ELSE EXCLUDED."cape" END`);
+    expect(batches[0].text).not.toContain('CURRENT_DATE');
     expect(batches[0].text).toContain('"cape_adjusted" = EXCLUDED."cape_adjusted"');
     expect(batches[0].text).toContain('"e10_month" = CASE WHEN');
     expect(batches[1].values[0]).toBe('2026-01-05');

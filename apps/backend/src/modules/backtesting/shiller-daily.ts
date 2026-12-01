@@ -24,6 +24,8 @@ export type ShillerDailyRecord = { date: string; e10_month: string | null } & Re
 
 /** Primer día cuyo CAPE registrado se guardó en vivo (antes: reconstruido con la regla del día 3). */
 export const SHILLER_LIVE_SINCE = '2026-11-12';
+/** Hoy en Nueva York (fecha de mercado), en SQL: los días anteriores ya cerraron. */
+export const NY_TODAY_SQL = `(now() AT TIME ZONE 'America/New_York')::date`;
 /** Columnas que no se congelan: el ajustado se recalcula cuando Shiller publica o revisa. */
 export const SHILLER_UNFROZEN = new Set<string>(['cape_adjusted']);
 
@@ -66,14 +68,17 @@ export function parseShillerCsv(text: string): ShillerDailyRecord[] {
  * `pg.Pool.query(text, values)` y `prisma.$executeRawUnsafe(text, ...values)`.
  * Una sentencia por lote (500 filas × 21 parámetros, lejos del límite de 65535).
  *
- * Congelado: si la fila ya existe, es de SHILLER_LIVE_SINCE en adelante y su día ya cerró
- * (date < CURRENT_DATE − 1; el día extra cubre el cierre que llega pasada la medianoche UTC),
- * se conservan sus valores registrados y solo se actualiza el ajustado.
+ * Congelado: si la fila ya existe, es de SHILLER_LIVE_SINCE en adelante y su día ya terminó en Nueva York
+ * (date < hoy en America/New_York), se conservan sus valores registrados y solo se actualiza el ajustado. El cierre de
+ * la noche (22:05 ET, ya pasada la medianoche UTC) todavía es «hoy» en Nueva York y se escribe; una publicación de
+ * Shiller a la mañana siguiente ya no lo cambia. Antes la regla era date < CURRENT_DATE − 1 (UTC) y dejaba abierto el
+ * día anterior completo: el 1-dic-2026 el archivo nuevo revisó el E10 de octubre (189.70 → 192.60) y sobrescribió el
+ * CAPE registrado del 30-nov (38.72 → 38.13), un look-ahead.
  */
 export function buildShillerUpsertBatches(records: ShillerDailyRecord[], batchSize = 500): { text: string; values: (string | number | null)[] }[] {
   const cols = ['date', ...SHILLER_NUMERIC_COLUMNS, 'e10_month'];
   const width = cols.length;
-  const frozen = `"bt_shiller_daily"."date" >= DATE '${SHILLER_LIVE_SINCE}' AND "bt_shiller_daily"."date" < CURRENT_DATE - 1`;
+  const frozen = `"bt_shiller_daily"."date" >= DATE '${SHILLER_LIVE_SINCE}' AND "bt_shiller_daily"."date" < ${NY_TODAY_SQL}`;
   const batches: { text: string; values: (string | number | null)[] }[] = [];
   for (let s = 0; s < records.length; s += batchSize) {
     const chunk = records.slice(s, s + batchSize);
