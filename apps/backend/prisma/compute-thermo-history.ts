@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { Pool } from 'pg';
-import { computeThermoDay, PriceMap, THERMO_TICKERS } from '../src/modules/backtesting/thermo-history';
+import { computeThermoDay, PriceMap, releaseKeyedMaps, THERMO_TICKERS } from '../src/modules/backtesting/thermo-history';
 import { trendAt, trendRegimeSeries } from '../src/modules/backtesting/trend-regime';
 import { PROVISIONAL_OF, withProvisional } from '../src/modules/backtesting/provisional-series';
 import { lastOpenDay } from '../src/modules/backtesting/market-calendar';
@@ -43,8 +43,10 @@ async function main() {
   for (const t of TICKERS) series[t] = new Map();
   const provTickers = TICKERS.map((t) => PROVISIONAL_OF[t]).filter(Boolean);
   for (const t of provTickers) series[t] = new Map();
-  const { rows } = await pool.query('SELECT ticker, date::text AS d, close FROM "bt_market_data" WHERE ticker = ANY($1)', [[...TICKERS, ...provTickers]]);
+  const { rows } = await pool.query('SELECT ticker, date::text AS d, close, created_at::date::text AS rel FROM "bt_market_data" WHERE ticker = ANY($1)', [[...TICKERS, ...provTickers]]);
   for (const r of rows) series[r.ticker]?.set(r.d.slice(0, 10), Number(r.close));
+  // Mensuales y trimestrales desde su publicación real (created_at / ALFRED; si no es creíble, el rezago fijo).
+  Object.assign(series, releaseKeyedMaps(rows));
   // Series oficiales con retraso (WTI de FRED): los días aún no publicados toman el proxy provisional (CL=F).
   for (const t of TICKERS) if (PROVISIONAL_OF[t]) series[t] = withProvisional(series[t], series[PROVISIONAL_OF[t]]);
   console.log(`tickers cargados: ${TICKERS.map((t) => `${t}=${series[t].size}`).join(' ')}`);

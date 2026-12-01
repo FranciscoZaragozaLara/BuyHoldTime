@@ -122,6 +122,79 @@ export function lagBusinessDays(map: PriceMap, n: number): PriceMap {
   bdayCache.get(map)!.set(n, out);
   return out;
 }
+/**
+ * Serie mensual/trimestral con su fecha REAL de publicación (dic-2026). `rel` es cuándo llegó el dato (created_at de
+ * bt_market_data; para la historia de CPI, CPI subyacente, M2, base monetaria, vivienda y PIB, su primera publicación
+ * en ALFRED, prisma/sync-release-dates.ts). Las claves siguen siendo fecha del dato + rezago fijo (PUB_LAG_DAYS), para
+ * que las comparaciones contra el año o el trimestre anterior caigan siempre en el dato correcto; un dato que llegó
+ * DESPUÉS de su clave se oculta hasta su llegada (asOfRelease), y mientras tanto cuenta el anterior, como en vivo.
+ * Indexar por la llegada misma desfasaba esas comparaciones: el PIB del 3T-2025 salió el 23-dic por el cierre del
+ * gobierno y el crecimiento anual del 3T-2026 se medía contra el 2T-2025. Si `rel` no es creíble (antes de la fecha
+ * del dato o más de 3× el rezago fijo después, p. ej. una carga masiva antigua) solo cuenta el rezago fijo.
+ * El CPI salía 45 días después en la mediana (hasta 62): el rezago fijo de 43 lo adelantaba en 2 de cada 3 meses.
+ */
+const lateRelease = new WeakMap<PriceMap, Array<[key: string, rel: string]>>();
+const addDays = (d: string, n: number) => { const x = new Date(`${d.slice(0, 10)}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+export function releaseKeyedSeries(rows: Array<{ d: string; v: number; rel?: string | null }>, lagDays: number): PriceMap {
+  const out: PriceMap = new Map();
+  const late: Array<[string, string]> = [];
+  for (const r of [...rows].sort((a, b) => a.d.localeCompare(b.d))) {
+    const d = r.d.slice(0, 10), rel = r.rel?.slice(0, 10) ?? null, key = addDays(d, lagDays);
+    out.set(key, r.v);
+    if (rel != null && rel > key && rel <= addDays(d, 3 * lagDays)) late.push([key, rel]);
+  }
+  lagged.add(out);
+  if (late.length) lateRelease.set(out, late);
+  return out;
+}
+
+/** La serie como se conocía el día `isoDate`: sin los datos cuya clave ya pasó pero que aún no habían llegado. */
+const asOfCache = new WeakMap<PriceMap, Map<string, PriceMap>>();
+export function asOfRelease(map: PriceMap | undefined, isoDate: string): PriceMap | undefined {
+  const late = map && lateRelease.get(map);
+  if (!map || !late) return map;
+  const hide = late.filter(([k, r]) => k <= isoDate && r > isoDate).map(([k]) => k);
+  if (!hide.length) return map;
+  const memo = asOfCache.get(map) ?? new Map<string, PriceMap>();
+  asOfCache.set(map, memo);
+  const id = hide.join(',');
+  let out = memo.get(id);
+  if (!out) {
+    out = new Map(map);
+    for (const k of hide) out.delete(k);
+    lagged.add(out);
+    memo.set(id, out);
+  }
+  return out;
+}
+
+/** El dato en vivo de una serie con fecha de publicación: entra con su clave (fecha + rezago) y se sabe desde hoy. */
+export function withLiveRelease(map: PriceMap, dataDate: string, value: number, lagDays: number): PriceMap {
+  const out = new Map(map);
+  out.set(addDays(dataDate, lagDays), value);
+  lagged.add(out);
+  const late = lateRelease.get(map);
+  if (late) lateRelease.set(out, late);
+  return out;
+}
+
+/** Todas las series de PUB_LAG_DAYS como se conocían el día `isoDate` (ver asOfRelease). */
+export function asOfReleaseAll(s: Series, isoDate: string): Series {
+  const out: Series = { ...s };
+  for (const t of Object.keys(PUB_LAG_DAYS)) if (s[t]) out[t] = asOfRelease(s[t], isoDate)!;
+  return out;
+}
+
+/** Filas de bt_market_data (ticker, fecha, valor, llegada) → series de PUB_LAG_DAYS indexadas por publicación real. */
+export function releaseKeyedMaps(rows: Array<{ ticker: string; d: string; close: number | string; rel?: string | null }>): Record<string, PriceMap> {
+  const by: Record<string, Array<{ d: string; v: number; rel?: string | null }>> = {};
+  // FINRA_DEBIT: su created_at es la fecha de carga, no la de publicación → solo el rezago fijo.
+  for (const r of rows) if (PUB_LAG_DAYS[r.ticker] != null) (by[r.ticker] ??= []).push({ d: r.d, v: Number(r.close), rel: r.ticker === 'FINRA_DEBIT' ? null : r.rel ?? null });
+  const out: Record<string, PriceMap> = {};
+  for (const [t, list] of Object.entries(by)) out[t] = releaseKeyedSeries(list, PUB_LAG_DAYS[t]);
+  return out;
+}
+
 /** Series con el rezago de publicación aplicado: mensuales/trimestrales en días naturales y diarias de FRED en hábiles. */
 export function withPubLag(s: Series): Series {
   const out: Series = { ...s };
@@ -525,7 +598,9 @@ export function computeThermoDay(
   // Sin mercado (fin de semana o feriado de la NYSE): el BHT es el del último día hábil, sin las cotizaciones que algunas
   // fuentes publican ese día (^VIX de Yahoo, Fear & Greed de CNN, futuros del petróleo). Ver market-calendar.ts.
   isoDate = lastOpenDay(isoDate, s['^GSPC']);
-  s = withPubLag(s); // punto en el tiempo: cada dato mensual/trimestral cuenta desde que se publicó
+  // Punto en el tiempo: cada dato mensual/trimestral cuenta desde que se publicó (rezago fijo y, si se conoce, su
+  // llegada real: asOfRelease).
+  s = asOfReleaseAll(withPubLag(s), isoDate);
   const parts: ThermoPart[] = [];
   const push = (key: string, score: number | null, weight: number, value: number | null) => {
     if (score != null && value != null) parts.push({ key, score, weight, value });
@@ -585,14 +660,18 @@ export function computeThermoLive(
   const series: Series = { ...s };
   for (const [t, p] of Object.entries(live)) {
     if (!p || !isValidIsoDate(p.date) || !Number.isFinite(p.value) || p.date.slice(0, 10) > isoDate) continue;
-    const m = new Map(s[t] ?? []);
+    const src = s[t];
+    // Serie ya rezagada (releaseKeyedSeries): el dato en vivo entra con su clave, sin volver a correr la serie.
+    if (src && lagged.has(src) && PUB_LAG_DAYS[t] != null) { series[t] = withLiveRelease(src, p.date.slice(0, 10), p.value, PUB_LAG_DAYS[t]); continue; }
+    const m = new Map(src ?? []);
     m.set(p.date.slice(0, 10), p.value);
     series[t] = m;
   }
   const day = computeThermoDay(isoDate, series, cape);
   isoDate = lastOpenDay(isoDate, series['^GSPC']); // bonus del mismo día hábil que el BHT
-  const hy = getHyBonus(creditFromBaa(series[CREDIT_BASE]), isoDate, series['DFEDTARU']);
-  const L = withPubLag(series);
+  const L = asOfReleaseAll(withPubLag(series), isoDate);
+  // Crédito con su rezago de llegada (PUB_LAG_BDAYS), el mismo con que computeThermoDay calcula el bonus del BHT.
+  const hy = getHyBonus(creditFromBaa(L[CREDIT_BASE]), isoDate, series['DFEDTARU']);
   const liq = getLiqBonusSmoothed(L['M2SL'], L['BOGMBASE'], isoDate, L['CPIAUCSL']);
   const oil = getOilBonus(series['DCOILWTICO'], isoDate);
   return { day, hy, liq, oil };

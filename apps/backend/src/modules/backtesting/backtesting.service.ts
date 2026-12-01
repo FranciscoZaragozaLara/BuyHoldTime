@@ -20,7 +20,7 @@ import { PROVISIONAL_OF, rowsWithProvisional, withProvisional } from './provisio
 /** Tickers cuyo precio en vivo se toma de otro símbolo de Yahoo (la serie histórica viene de otra fuente). */
 export const YAHOO_LIVE_ALIAS: Record<string, string> = { DCOILWTICO: 'CL=F', VIXCLS: '^VIX' };
 import { spliceSeries } from '../market-data/valuation-daily';
-import { computeThermoLive, LivePoints, THERMO_LIVE_TICKERS, THERMO_TICKERS, getHyBonus, getHySigma24, getLiqBonus, getOilBonus, lagSeries, lagBusinessDays, CREDIT_BASE, creditFromBaa, PUB_LAG_DAYS, PUB_LAG_BDAYS, PriceMap } from './thermo-history';
+import { computeThermoLive, LivePoints, THERMO_LIVE_TICKERS, THERMO_TICKERS, getHyBonus, getHySigma24, getLiqBonus, getOilBonus, lagSeries, lagBusinessDays, releaseKeyedMaps, asOfRelease, CREDIT_BASE, creditFromBaa, PUB_LAG_DAYS, PUB_LAG_BDAYS, PriceMap } from './thermo-history';
 import { publicSource } from './public-source';
 import { HY_BAA_SCALE } from './thermo-history';
 import { HY_MODEL } from './licensed-series';
@@ -751,11 +751,13 @@ export class BacktestingService {
     const provTickers = THERMO_TICKERS.map((t) => PROVISIONAL_OF[t]).filter(Boolean);
     const rows = await this.prisma.btMarketData.findMany({
       where: { ticker: { in: [...THERMO_TICKERS, ...provTickers] }, date: { gte: from, lte: new Date(iso) } },
-      select: { ticker: true, date: true, close: true },
+      select: { ticker: true, date: true, close: true, createdAt: true },
     });
     const s: Record<string, PriceMap> = {};
     for (const t of [...THERMO_TICKERS, ...provTickers]) s[t] = new Map();
     for (const r of rows) s[r.ticker]?.set(r.date.toISOString().slice(0, 10), Number(r.close));
+    // Mensuales y trimestrales desde su publicación real, igual que el histórico.
+    Object.assign(s, releaseKeyedMaps(rows.map((r) => ({ ticker: r.ticker, d: r.date.toISOString().slice(0, 10), close: Number(r.close), rel: r.createdAt.toISOString().slice(0, 10) }))));
     for (const t of THERMO_TICKERS) if (PROVISIONAL_OF[t]) s[t] = withProvisional(s[t], s[PROVISIONAL_OF[t]]);
     const live: LivePoints = {};
     const liveMeta: Record<string, { date: string; source: string }> = {};
@@ -1108,7 +1110,9 @@ export class BacktestingService {
       const m2Map: PriceMap = new Map(liqRows.filter((x: any) => x.ticker === 'M2SL').map((x: any) => [x.date.toISOString().slice(0, 10), Number(x.close)]));
       const m0Map: PriceMap = new Map(liqRows.filter((x: any) => x.ticker === 'BOGMBASE').map((x: any) => [x.date.toISOString().slice(0, 10), Number(x.close)]));
       const cpiMap: PriceMap = new Map(liqRows.filter((x: any) => x.ticker === 'CPIAUCSL').map((x: any) => [x.date.toISOString().slice(0, 10), Number(x.close)]));
-      const lb = getLiqBonus(lagSeries(m2Map, PUB_LAG_DAYS.M2SL), lagSeries(m0Map, PUB_LAG_DAYS.BOGMBASE), iso, lagSeries(cpiMap, PUB_LAG_DAYS.CPIAUCSL));
+      // Desde su publicación real (como el termómetro).
+      const rk = releaseKeyedMaps(liqRows.map((x: any) => ({ ticker: x.ticker, d: x.date.toISOString().slice(0, 10), close: Number(x.close), rel: x.createdAt?.toISOString().slice(0, 10) ?? null })));
+      const lb = getLiqBonus(asOfRelease(rk.M2SL, iso) ?? lagSeries(m2Map, PUB_LAG_DAYS.M2SL), asOfRelease(rk.BOGMBASE, iso) ?? lagSeries(m0Map, PUB_LAG_DAYS.BOGMBASE), iso, asOfRelease(rk.CPIAUCSL, iso) ?? lagSeries(cpiMap, PUB_LAG_DAYS.CPIAUCSL));
       liqYoy = lb.yoy; liqM0d3 = lb.m0d3; liqDrop = lb.drop;
     } catch {}
     // Insumos del bonus de petróleo WTI (precio y ratio vs SMA36M) para el hover.

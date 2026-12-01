@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { Pool } from 'pg';
 import { computeFwdDay } from '../src/modules/backtesting/bht-forward';
-import { computeThermoDay, PriceMap } from '../src/modules/backtesting/thermo-history';
+import { computeThermoDay, PriceMap, releaseKeyedMaps } from '../src/modules/backtesting/thermo-history';
 import { PROVISIONAL_OF, withProvisional } from '../src/modules/backtesting/provisional-series';
 
 // Guarda BHT Index + precios y forwards maduros en bt_bht_forward.
@@ -28,12 +28,14 @@ async function main() {
   for (const t of ALL_TICKERS) full[t] = new Map();
   const provTickers = ALL_TICKERS.map((t) => PROVISIONAL_OF[t]).filter(Boolean);
   for (const t of provTickers) full[t] = new Map();
-  const { rows } = await pool.query('SELECT ticker, date::text AS d, close FROM "bt_market_data" WHERE ticker = ANY($1)', [[...new Set([...TICKERS, ...ALL_TICKERS, ...provTickers])]]);
+  const { rows } = await pool.query('SELECT ticker, date::text AS d, close, created_at::date::text AS rel FROM "bt_market_data" WHERE ticker = ANY($1)', [[...new Set([...TICKERS, ...ALL_TICKERS, ...provTickers])]]);
   for (const r of rows) {
     const k = r.d.slice(0, 10);
     if (maps[r.ticker]) maps[r.ticker].set(k, Number(r.close));
     full[r.ticker]?.set(k, Number(r.close));
   }
+  // Mensuales y trimestrales desde su publicación real (created_at / ALFRED; si no es creíble, el rezago fijo).
+  Object.assign(full, releaseKeyedMaps(rows));
   // Series oficiales con retraso (WTI, VIX de FRED): los días aún no publicados toman el proxy provisional.
   for (const t of ALL_TICKERS) if (PROVISIONAL_OF[t]) full[t] = withProvisional(full[t], full[PROVISIONAL_OF[t]]);
   // CAPE registrado diario (bt_shiller_daily) para el detalle por indicador
