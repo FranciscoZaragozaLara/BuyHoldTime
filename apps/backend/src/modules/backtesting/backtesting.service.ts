@@ -20,7 +20,7 @@ import { PROVISIONAL_OF, rowsWithProvisional, withProvisional } from './provisio
 /** Tickers cuyo precio en vivo se toma de otro símbolo de Yahoo (la serie histórica viene de otra fuente). */
 export const YAHOO_LIVE_ALIAS: Record<string, string> = { DCOILWTICO: 'CL=F', VIXCLS: '^VIX' };
 import { spliceSeries } from '../market-data/valuation-daily';
-import { computeThermoLive, LivePoints, THERMO_LIVE_TICKERS, THERMO_TICKERS, getHyBonus, getHySigma24, getLiqBonus, getOilBonus, lagSeries, CREDIT_BASE, creditFromBaa, PUB_LAG_DAYS, PriceMap } from './thermo-history';
+import { computeThermoLive, LivePoints, THERMO_LIVE_TICKERS, THERMO_TICKERS, getHyBonus, getHySigma24, getLiqBonus, getOilBonus, lagSeries, lagBusinessDays, CREDIT_BASE, creditFromBaa, PUB_LAG_DAYS, PUB_LAG_BDAYS, PriceMap } from './thermo-history';
 import { publicSource } from './public-source';
 import { HY_BAA_SCALE } from './thermo-history';
 import { HY_MODEL } from './licensed-series';
@@ -1093,7 +1093,8 @@ export class BacktestingService {
     try {
       const iso = r.date.toISOString().slice(0, 10);
       const hyRows = await this.prisma.btMarketData.findMany({ where: { ticker: { in: [CREDIT_BASE, 'DFEDTARU'] }, date: { lte: r.date } }, orderBy: { date: 'desc' }, take: 2200 });
-      const hyMap: PriceMap = creditFromBaa(new Map(hyRows.filter((x: any) => x.ticker === CREDIT_BASE).map((x: any) => [x.date.toISOString().slice(0, 10), Number(x.close)])))!;
+      // Mismo rezago de llegada que el termómetro (PUB_LAG_BDAYS): los insumos mostrados son los que usó el BHT.
+      const hyMap: PriceMap = creditFromBaa(lagBusinessDays(new Map(hyRows.filter((x: any) => x.ticker === CREDIT_BASE).map((x: any) => [x.date.toISOString().slice(0, 10), Number(x.close)])), PUB_LAG_BDAYS[CREDIT_BASE]))!;
       const fedMap: PriceMap = new Map(hyRows.filter((x: any) => x.ticker === 'DFEDTARU').map((x: any) => [x.date.toISOString().slice(0, 10), Number(x.close)]));
       const hb = getHyBonus(hyMap, iso, fedMap);
       bonusHy = hb.hy; bonusD1 = hb.d1; bonusZ = hb.z; bonusFed = hb.fed;

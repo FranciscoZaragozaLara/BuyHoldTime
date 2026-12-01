@@ -97,10 +97,36 @@ export function lagSeries(map: PriceMap, days: number): PriceMap {
   lagCache.set(map, out);
   return out;
 }
-/** Series con el rezago de publicación aplicado a las que lo tienen (las diarias no cambian). */
+/**
+ * Rezago de publicación en días hábiles de las series diarias de FRED (dic-2026: fechas reales de llegada, mediana):
+ * BAA10Y (base del crédito del modelo: bonus HY, veto y crisis de crédito) y las tasas a 2 y 30 años llegan ~2 días
+ * hábiles después de su fecha. Sin este rezago la historia usaba el dato del mismo día, que en vivo todavía no
+ * existía (en 2001 escondía una compra T0 el 17-sep). VIX y WTI no lo necesitan: el día lo cubre la cotización
+ * provisional de Yahoo; la tasa objetivo de la Fed se conoce el mismo día.
+ */
+export const PUB_LAG_BDAYS: Readonly<Record<string, number>> = { BAA10Y: 2, DGS2: 2, DGS30: 2 };
+const bdayCache = new WeakMap<PriceMap, Map<number, PriceMap>>();
+/** La serie con cada fecha corrida `n` días hábiles (lunes a viernes) hacia su llegada. Memorizada; no se encadena. */
+export function lagBusinessDays(map: PriceMap, n: number): PriceMap {
+  if (lagged.has(map) || !n) return map;
+  const hit = bdayCache.get(map)?.get(n);
+  if (hit) return hit;
+  const out: PriceMap = new Map();
+  for (const [d, v] of map) {
+    const x = new Date(`${d.slice(0, 10)}T00:00:00Z`);
+    for (let k = 0; k < n;) { x.setUTCDate(x.getUTCDate() + 1); const w = x.getUTCDay(); if (w !== 0 && w !== 6) k++; }
+    out.set(x.toISOString().slice(0, 10), v);
+  }
+  lagged.add(out);
+  if (!bdayCache.has(map)) bdayCache.set(map, new Map());
+  bdayCache.get(map)!.set(n, out);
+  return out;
+}
+/** Series con el rezago de publicación aplicado: mensuales/trimestrales en días naturales y diarias de FRED en hábiles. */
 export function withPubLag(s: Series): Series {
   const out: Series = { ...s };
   for (const [t, days] of Object.entries(PUB_LAG_DAYS)) if (s[t]) out[t] = lagSeries(s[t], days);
+  for (const [t, n] of Object.entries(PUB_LAG_BDAYS)) if (s[t]) out[t] = lagBusinessDays(s[t], n);
   return out;
 }
 

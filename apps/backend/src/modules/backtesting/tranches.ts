@@ -7,7 +7,7 @@
 // Ruta 'voo' = S&P 500 (VOO/UPRO); ruta 'qqq' = Nasdaq-100 con QQQ como proxy (QQQ/TQQQ), permiso dual con el S&P.
 // Se recorre día a día desde el inicio de la serie hasta la fecha pedida: así se sabe cuándo se disparó cada tranche.
 
-import { CREDIT_BASE, creditFromBaa } from './thermo-history';
+import { CREDIT_BASE, PUB_LAG_BDAYS, creditFromBaa, lagBusinessDays } from './thermo-history';
 import { spliceSeries } from '../market-data/valuation-daily';
 import { withProvisional } from './provisional-series';
 
@@ -610,7 +610,7 @@ export async function loadTrancheSeries(query: (sql: string) => Promise<Rows>): 
     md('DGS3MO'), md('^NDX'),
   ]);
   const vix = withProvisional(vixF, vixY);
-  const oas = creditFromBaa(oasBaa)!; // serie de crédito del modelo (1.913477 × BAA10Y)
+  const oas = creditFromBaa(lagBusinessDays(oasBaa, PUB_LAG_BDAYS[CREDIT_BASE])!)!; // crédito del modelo (1.913477 × BAA10Y), desde su llegada (~2 días hábiles)
   const qqq = spliceSeries(qOld, qNew);
   const dates = [...spx.keys()].filter((d) => d >= '1990-01-02').sort();
   // CAPE mensual: Shiller (desde 1881) y, después de su último mes, el CAPE diario de cierre de mes.

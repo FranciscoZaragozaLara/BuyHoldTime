@@ -1,4 +1,4 @@
-import { lagSeries, withPubLag, PUB_LAG_DAYS, getMarginGdpRatio, computeThermoDay } from './thermo-history';
+import { lagBusinessDays, lagSeries, withPubLag, PUB_LAG_BDAYS, PUB_LAG_DAYS, getMarginGdpRatio, computeThermoDay } from './thermo-history';
 
 describe('rezago de publicación', () => {
   it('corre las fechas y no corre dos veces', () => {
@@ -40,5 +40,22 @@ describe('serie de crédito del modelo', () => {
     expect(c.get('2008-12-15')).toBeCloseTo(11.6722, 3);
     expect(creditFromBaa(baa)).toBe(c);
     expect(HY_BAA_SCALE).toBe(1.913477);
+  });
+});
+
+describe('rezago en días hábiles de las series diarias de FRED', () => {
+  test('BAA10Y y tasas llegan 2 días hábiles después (el fin de semana no cuenta)', () => {
+    expect(PUB_LAG_BDAYS).toMatchObject({ BAA10Y: 2, DGS2: 2, DGS30: 2 });
+    const m = new Map([['2026-11-24', 1.61], ['2026-11-27', 1.56]]); // martes y viernes
+    const l = lagBusinessDays(m, 2);
+    expect([...l.entries()]).toEqual([['2026-11-26', 1.61], ['2026-12-01', 1.56]]); // jueves; viernes → martes
+    expect(lagBusinessDays(l, 2)).toBe(l); // no se encadena
+    expect(lagBusinessDays(m, 2)).toBe(l); // memorizado
+  });
+  test('withPubLag corre BAA10Y y deja igual la tasa de la Fed', () => {
+    const fed = new Map([['2026-11-24', 4.5]]);
+    const L = withPubLag({ BAA10Y: new Map([['2026-11-24', 1.61]]), DFEDTARU: fed } as any);
+    expect([...L.BAA10Y.keys()]).toEqual(['2026-11-26']);
+    expect(L.DFEDTARU).toBe(fed);
   });
 });

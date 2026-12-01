@@ -284,7 +284,9 @@ describe('thermo-history', () => {
     }
     const dgs2rows: [string, number][] = [];
     const dgs30rows: [string, number][] = [];
-    for (let i = 0; i < 130; i++) {
+    // 180 días naturales: las tasas llegan 2 días hábiles después (PUB_LAG_BDAYS) y los fines de semana del fixture se
+    // juntan en hábiles; la media de 126 cierres exige al menos 100.
+    for (let i = 0; i < 180; i++) {
       const d = new Date('1995-06-15'); d.setDate(d.getDate() - i);
       dgs2rows.push([d.toISOString().slice(0, 10), 5.0]);
       dgs30rows.push([d.toISOString().slice(0, 10), 6.5]);
