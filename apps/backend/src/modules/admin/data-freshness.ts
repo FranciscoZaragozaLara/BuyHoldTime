@@ -43,7 +43,10 @@ export const DATA_SOURCES: SourceConfig[] = [
   // M2/M0 (H.6, ~57 días) y ventas de vivienda (~55 días): el siguiente mes llega ~88 días después del dato que se tiene.
   { id: 'fred_money_housing', type: 'api', cadence: 'monthly', lateDays: 95, staleDays: 125,
     sql: mdMax('fred', ['M2SL', 'BOGMBASE', 'MSACSR']), series: ['M2SL', 'BOGMBASE', 'MSACSR'] },
-  { id: 'fred_gdp', type: 'api', cadence: 'quarterly', lateDays: 150, staleDays: 200,
+  // PIB (BEA): FRED fecha cada trimestre en su primer día (Q3 = 1-jul) y la primera estimación sale ~30 días después del
+  // cierre del trimestre. El siguiente (Q4, fechado 1-oct) llega a fines de enero: ~214 días después del dato que se
+  // tiene. Con 150 días se marcaba atrasado cada trimestre a fines de noviembre aunque estuviera al día.
+  { id: 'fred_gdp', type: 'api', cadence: 'quarterly', lateDays: 220, staleDays: 260,
     sql: mdMax('fred', ['GDP', 'GDPC1']), series: ['GDP', 'GDPC1'] },
   { id: 'cnn_fear_greed', type: 'scraper', cadence: 'daily', lateDays: 4, staleDays: 8,
     sql: mdMax('cnn', ['FEAR_GREED']), series: ['FEAR_GREED'] },

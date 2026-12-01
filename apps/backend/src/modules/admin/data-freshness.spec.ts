@@ -30,6 +30,16 @@ describe('data-freshness', () => {
     expect(evaluateSource(cpi, [{ series: 'CPIAUCSL', d: '2026-08-01' }], '2026-11-20').status).toBe('stale');
   });
 
+  test('PIB: el 3T (fechado 1-jul) sigue al día hasta que sale el 4T a fines de enero', () => {
+    const gdp = DATA_SOURCES.find((s) => s.id === 'fred_gdp')!;
+    // 1-dic-2026: el 3T salió el 29-oct y el 4T sale ~29-ene-2027 (antes se marcaba atrasado desde el 28-nov)
+    expect(evaluateSource(gdp, [{ series: 'GDP', d: '2026-07-01' }, { series: 'GDPC1', d: '2026-07-01' }], '2026-12-01').status).toBe('fresh');
+    expect(evaluateSource(gdp, [{ series: 'GDP', d: '2026-07-01' }], '2027-01-31').status).toBe('fresh');
+    // si en febrero sigue sin el 4T, ya está atrasado; a mediados de marzo, vencido
+    expect(evaluateSource(gdp, [{ series: 'GDP', d: '2026-07-01' }], '2027-02-10').status).toBe('late');
+    expect(evaluateSource(gdp, [{ series: 'GDP', d: '2026-07-01' }], '2027-03-20').status).toBe('stale');
+  });
+
   test('el dato mensual sigue al día hasta que sale el siguiente periodo (CPI, M2, Shiller)', () => {
     const src = (id: string) => DATA_SOURCES.find((s) => s.id === id)!;
     // CPI de octubre al 15-dic (el de noviembre sale ~10-15 dic)
