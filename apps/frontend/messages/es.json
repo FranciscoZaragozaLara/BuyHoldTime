@@ -1067,6 +1067,15 @@
     "resetSubmit": "Enviar enlace",
     "resetSent": "Si existe una cuenta con ese correo, te enviamos un enlace para restablecer la contraseña.",
     "backToLogin": "Volver a iniciar sesión",
-    "signupTerms": "Al crear tu cuenta te pediremos aceptar los Términos de Uso y completar un breve perfil."
+    "signupTerms": "Al crear tu cuenta te pediremos aceptar los Términos de Uso y completar un breve perfil.",
+    "tabLogin": "Iniciar sesión",
+    "tabSignup": "Crear cuenta",
+    "confirmPassword": "Confirmar contraseña",
+    "passwordHint": "Mínimo {min} caracteres, con letras y números. La usarás para iniciar sesión con tu correo.",
+    "password_tooShort": "La contraseña debe tener al menos {min} caracteres.",
+    "password_needsMix": "La contraseña debe incluir letras y números.",
+    "password_mismatch": "Las contraseñas no coinciden.",
+    "showPassword": "Mostrar contraseña",
+    "hidePassword": "Ocultar contraseña"
   }
 }

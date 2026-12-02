@@ -1067,6 +1067,15 @@
     "resetSubmit": "Send link",
     "resetSent": "If an account exists for that email, we sent you a link to reset your password.",
     "backToLogin": "Back to sign in",
-    "signupTerms": "When you create your account we will ask you to accept the Terms of Use and complete a short profile."
+    "signupTerms": "When you create your account we will ask you to accept the Terms of Use and complete a short profile.",
+    "tabLogin": "Sign in",
+    "tabSignup": "Create account",
+    "confirmPassword": "Confirm password",
+    "passwordHint": "At least {min} characters, with letters and numbers. You will use it to sign in with your email.",
+    "password_tooShort": "Password must be at least {min} characters.",
+    "password_needsMix": "Password must include letters and numbers.",
+    "password_mismatch": "Passwords do not match.",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password"
   }
 }

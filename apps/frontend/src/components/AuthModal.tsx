@@ -2,8 +2,9 @@
 
 import React, { useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { X, Mail, Lock, LogIn, UserPlus, AlertCircle, Loader2, CheckCircle2, KeyRound } from 'lucide-react';
+import { X, Mail, Lock, LogIn, UserPlus, AlertCircle, Loader2, CheckCircle2, KeyRound, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { MIN_PASSWORD, signupPasswordError } from '@/lib/password';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -20,6 +21,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
   const switchMode = (m: 'login' | 'signup' | 'reset') => { setMode(m); setError(null); setNotice(null); };
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -41,6 +44,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
       if (mode === 'login') {
         await signInWithEmail(email, password);
       } else {
+        const pwErr = signupPasswordError(password, confirm);
+        if (pwErr) { setError(tA(`password_${pwErr}`, { min: MIN_PASSWORD })); return; }
         await signUpWithEmail(email, password);
       }
       onClose();
@@ -105,6 +110,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
               : 'Access your stocks, valuation models, and settings'}
           </p>
         </div>
+
+        {/* Pestañas: crear cuenta con correo y contraseña debe verse a primera vista */}
+        {mode !== 'reset' && (
+          <div role="tablist" className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800">
+            {(['login', 'signup'] as const).map((m) => (
+              <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => switchMode(m)}
+                className={`py-2 rounded-lg text-xs font-bold transition cursor-pointer ${mode === m ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'}`}>
+                {m === 'login' ? tA('tabLogin') : tA('tabSignup')}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* OAuth Buttons */}
         {mode !== 'reset' && <>
@@ -187,15 +204,39 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
               <Lock size={12} className="text-accent-400" />
               {locale === 'es' ? 'Contraseña' : 'Password'}
             </label>
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className="w-full py-2 px-3 rounded-xl bg-slate-950 border border-slate-800 text-white text-xs placeholder:text-slate-600 focus:outline-none focus:border-accent-400 transition"
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                minLength={mode === 'signup' ? MIN_PASSWORD : 6}
+                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full py-2 pl-3 pr-9 rounded-xl bg-slate-950 border border-slate-800 text-white text-xs placeholder:text-slate-600 focus:outline-none focus:border-accent-400 transition"
+              />
+              <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? tA('hidePassword') : tA('showPassword')} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-500 hover:text-slate-200 cursor-pointer">
+                {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+              </button>
+            </div>
+            {mode === 'signup' && <p className="text-[10px] text-slate-500">{tA('passwordHint', { min: MIN_PASSWORD })}</p>}
+            {mode === 'signup' && (
+              <>
+                <label className="mt-2 text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
+                  <Lock size={12} className="text-accent-400" />
+                  {tA('confirmPassword')}
+                </label>
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  autoComplete="new-password"
+                  value={confirm}
+                  onChange={(e) => setConfirm(e.target.value)}
+                  placeholder="••••••••"
+                  className={`w-full py-2 px-3 rounded-xl bg-slate-950 border text-white text-xs placeholder:text-slate-600 focus:outline-none focus:border-accent-400 transition ${confirm && confirm !== password ? 'border-risk-500/70' : 'border-slate-800'}`}
+                />
+              </>
+            )}
             {mode === 'login' && (
               <button type="button" onClick={() => switchMode('reset')} className="self-end mt-1 text-[11px] text-slate-400 hover:text-accent-400 hover:underline cursor-pointer">
                 {tA('forgot')}
