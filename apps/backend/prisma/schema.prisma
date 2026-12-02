@@ -152,7 +152,40 @@ model User {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
+  // Perfil de inversionista (cuestionario de alta, src/modules/auth/onboarding.ts)
+  displayName       String?   @map("display_name")
+  country           String? // ISO 3166-1 alfa-2
+  taxResidency      String?   @map("tax_residency") // 'US' | 'OTHER' (OTHER → estrategias UCITS)
+  taxCountry        String?   @map("tax_country") // ISO alfa-2 si taxResidency = OTHER
+  favoriteBroker    String?   @map("favorite_broker")
+  brokers           String[]  @default([])
+  experience        String? // none | lt1 | 1to3 | 3to5 | gt5
+  instruments       String[]  @default([])
+  optionsExperience String?   @map("options_experience") // none | basic | intermediate | advanced
+  riskTolerance     String?   @map("risk_tolerance") // conservative | moderate | aggressive
+  horizon           String? // lt3 | 3to10 | gt10 (años)
+  marketingOptIn    Boolean   @default(false) @map("marketing_opt_in")
+  onboardedAt       DateTime? @map("onboarded_at")
+  welcomeEmailAt    DateTime? @map("welcome_email_at")
+  termsAcceptances  TermsAcceptance[]
+
   @@map("users")
+}
+
+// Evidencia de cada aceptación de los términos (versión = LEGAL_UPDATED del frontend / TERMS_VERSION).
+model TermsAcceptance {
+  id         String   @id @default(uuid())
+  userId     String   @map("user_id")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  version    String
+  locale     String
+  clauses    String[] // claves de las casillas aceptadas
+  ip         String?
+  userAgent  String?  @map("user_agent")
+  acceptedAt DateTime @default(now()) @map("accepted_at")
+
+  @@index([userId])
+  @@map("terms_acceptances")
 }
 
 model MarginDebt {

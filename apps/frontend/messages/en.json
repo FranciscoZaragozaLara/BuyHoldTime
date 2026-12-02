@@ -583,7 +583,8 @@
         "We are not registered investment advisers and have no fiduciary relationship with you.",
         "Signals and scores are models that can fail; backtests are hypothetical.",
         "You can lose money investing. Your decisions and their results are yours alone.",
-        "To the maximum extent permitted by law, we are not liable for losses arising from your use of the Site."
+        "To the maximum extent permitted by law, we are not liable for losses arising from your use of the Site.",
+        "When you sign up you expressly accept that your investment and tax decisions are your own and waive claims against BuyHoldTime to the extent permitted by law."
       ],
       "sections": [
         {
@@ -654,37 +655,45 @@
           ]
         },
         {
-          "title": "11. Permitted use and intellectual property",
+          "title": "11. Waiver of claims and acceptance at sign-up",
+          "paragraphs": [
+            "By creating an account you expressly confirm, through the sign-up checkboxes, that: (a) BuyHoldTime content is educational and informational and does not constitute investment, financial, tax or legal advice; (b) every investment or tax decision you make is solely your responsibility; and (c) you understand the risks of investing, including those of leveraged instruments and options.",
+            "To the fullest extent permitted by applicable law, you waive any lawsuit, claim or action of any kind against BuyHoldTime, its owners, contributors and providers for losses or damages arising from the use of the Site or from decisions based on its content. This waiver does not limit any rights that applicable law declares non-waivable.",
+            "We keep the date, the version of these terms and the boxes you accepted as a record, and we email you a copy. If we change these terms materially, we will ask you to accept them again."
+          ]
+        },
+        {
+          "title": "12. Permitted use and intellectual property",
           "paragraphs": [
             "The Site and its methodologies, texts, charts, and software are protected by intellectual property rights. You may use it for personal, non-commercial purposes. Copying, reselling, mass redistribution, automated data extraction, reverse engineering, or using the Site in a way that impairs its operation is not permitted without prior written authorization."
           ]
         },
         {
-          "title": "12. Accounts and paid services",
+          "title": "13. Accounts and paid services",
           "paragraphs": [
             "If you create an account, you are responsible for keeping your credentials confidential. Paid features or plans, where offered, do not turn the content into personalized advice and are also governed by any specific terms published for them."
           ]
         },
         {
-          "title": "13. Changes",
+          "title": "14. Changes",
           "paragraphs": [
             "We may modify the Site, its methodologies, and these terms at any time. The current version is the one published on this page with its update date. Continued use of the Site after a change constitutes acceptance."
           ]
         },
         {
-          "title": "14. Governing law and jurisdiction",
+          "title": "15. Governing law and jurisdiction",
           "paragraphs": [
             "These terms are governed by {jurisdiction}. Any dispute shall be submitted to the competent courts of that jurisdiction, unless consumer protection law provides otherwise."
           ]
         },
         {
-          "title": "15. Severability",
+          "title": "16. Severability",
           "paragraphs": [
             "If any provision is held invalid or unenforceable, the remaining provisions shall remain in full force and effect."
           ]
         },
         {
-          "title": "16. Contact",
+          "title": "17. Contact",
           "paragraphs": [
             "For questions about these terms, contact us at {contact}."
           ]
@@ -985,5 +994,79 @@
         "error": "error"
       }
     }
+  },
+  "Onboarding": {
+    "title": "Complete your investor profile",
+    "titleTerms": "We updated our terms",
+    "subtitle": "It helps us show you strategies and instruments that fit you. It takes less than a minute.",
+    "subtitleTerms": "Please review and accept the new version of the terms to keep using BuyHoldTime. You can adjust your profile if you want.",
+    "sectionProfile": "Your profile",
+    "sectionExperience": "Your experience",
+    "sectionTerms": "Terms of use",
+    "displayName": "Name",
+    "displayNamePh": "What should we call you?",
+    "country": "Country of residence",
+    "taxResidency": "Tax residence",
+    "taxUS": "United States",
+    "taxOther": "Another country",
+    "taxCountry": "Country of tax residence",
+    "ucitsHint": "We will also show you UCITS alternatives (CSPX, VUAA, CNDX, IB01), which are usually more tax-efficient outside the US.",
+    "favoriteBroker": "Favorite broker",
+    "brokers": "Brokers you use most",
+    "other": "Other",
+    "select": "Select…",
+    "experience": "Investing experience",
+    "instruments": "Instruments you use or are interested in",
+    "stocks": "Individual stocks",
+    "optionsExperience": "Experience with options strategies",
+    "riskTolerance": "Risk tolerance (optional)",
+    "horizon": "Investment horizon (optional)",
+    "levels": {
+      "experience": {
+        "none": "I don't invest yet",
+        "lt1": "Less than 1 year",
+        "1to3": "1 to 3 years",
+        "3to5": "3 to 5 years",
+        "gt5": "More than 5 years"
+      },
+      "optionsExperience": {
+        "none": "None",
+        "basic": "Basic (covered calls/puts)",
+        "intermediate": "Intermediate (spreads, hedges)",
+        "advanced": "Advanced"
+      },
+      "riskTolerance": {
+        "conservative": "Conservative",
+        "moderate": "Moderate",
+        "aggressive": "Aggressive"
+      },
+      "horizon": {
+        "lt3": "Less than 3 years",
+        "3to10": "3 to 10 years",
+        "gt10": "More than 10 years"
+      }
+    },
+    "termsLink": "Read the full Terms of Use and Legal Notice",
+    "termsVersion": "Version {version}",
+    "required": "Required",
+    "missing": "Fill in the highlighted fields and accept the required boxes.",
+    "submit": "Accept and continue",
+    "saving": "Saving…",
+    "error": "We couldn't save your profile. Please try again.",
+    "logout": "Sign out",
+    "welcomeSent": "All set! We sent you a welcome email with the terms you accepted.",
+    "welcomeDone": "All set! Your profile has been saved.",
+    "verifyBanner": "We sent you an email to verify your account. Check your inbox (and spam).",
+    "verifyResend": "Resend email",
+    "verifyResent": "Email sent again."
+  },
+  "Auth": {
+    "forgot": "Forgot your password?",
+    "resetTitle": "Reset password",
+    "resetHelp": "Enter your email and we will send you a link to create a new password.",
+    "resetSubmit": "Send link",
+    "resetSent": "If an account exists for that email, we sent you a link to reset your password.",
+    "backToLogin": "Back to sign in",
+    "signupTerms": "When you create your account we will ask you to accept the Terms of Use and complete a short profile."
   }
 }

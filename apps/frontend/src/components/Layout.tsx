@@ -9,6 +9,7 @@ import { TrendingUp, BarChart3, Compass, Briefcase, LayoutGrid, Menu, X, Mail, G
 import { useAuth } from '@/context/AuthContext';
 import { UserMenu } from '@/components/UserMenu';
 import { AuthModal } from '@/components/AuthModal';
+import { OnboardingModal } from '@/components/OnboardingModal';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -49,6 +50,8 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
     <div className="flex flex-col min-h-screen bg-slate-950 text-slate-100 font-sans">
       {/* Auth Modal Component */}
       <AuthModal isOpen={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)} />
+      {/* Cuestionario de alta: perfil de inversionista + aceptación de términos */}
+      <OnboardingModal />
 
       {/* Premium Navbar */}
       <header className="sticky top-0 z-50 border-b border-slate-900 bg-slate-950/80 backdrop-blur-md transition-all duration-300">

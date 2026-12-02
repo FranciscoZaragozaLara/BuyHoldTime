@@ -583,7 +583,8 @@
         "No somos asesores de inversión registrados ni tenemos una relación fiduciaria contigo.",
         "Las señales y puntuaciones son modelos que pueden fallar; los backtests son hipotéticos.",
         "Puedes perder dinero invirtiendo. Las decisiones y sus resultados son solo tuyos.",
-        "En la máxima medida permitida por la ley, no somos responsables por pérdidas derivadas del uso del Sitio."
+        "En la máxima medida permitida por la ley, no somos responsables por pérdidas derivadas del uso del Sitio.",
+        "Al registrarte aceptas expresamente que tus decisiones de inversión y fiscales son tuyas y renuncias a reclamar contra BuyHoldTime en la medida permitida por la ley."
       ],
       "sections": [
         {
@@ -654,37 +655,45 @@
           ]
         },
         {
-          "title": "11. Uso permitido y propiedad intelectual",
+          "title": "11. Renuncia a reclamaciones y aceptación al registrarte",
+          "paragraphs": [
+            "Al crear una cuenta confirmas expresamente, mediante las casillas del registro, que: (a) el contenido de BuyHoldTime es educativo e informativo y no constituye asesoría de inversión, financiera, fiscal ni legal; (b) toda decisión de inversión o fiscal que tomes es exclusivamente tu responsabilidad, y (c) conoces los riesgos de invertir, incluidos los de instrumentos apalancados y opciones.",
+            "En la máxima medida permitida por la ley aplicable, renuncias a presentar demandas, reclamaciones o acciones de cualquier tipo contra BuyHoldTime, sus titulares, colaboradores y proveedores por pérdidas o daños derivados del uso del Sitio o de decisiones basadas en su contenido. Esta renuncia no limita los derechos que la ley aplicable declare irrenunciables.",
+            "Guardamos la fecha, la versión de estos términos y las casillas que aceptaste como constancia, y te enviamos una copia por correo. Si cambiamos estos términos de forma relevante, te pediremos aceptarlos de nuevo."
+          ]
+        },
+        {
+          "title": "12. Uso permitido y propiedad intelectual",
           "paragraphs": [
             "El Sitio y sus metodologías, textos, gráficos y software están protegidos por derechos de propiedad intelectual. Puedes usarlo para fines personales y no comerciales. No está permitido copiar, revender, redistribuir de forma masiva, extraer datos de manera automatizada, realizar ingeniería inversa ni usar el Sitio de forma que afecte su funcionamiento, sin autorización previa por escrito."
           ]
         },
         {
-          "title": "12. Cuentas y servicios de pago",
+          "title": "13. Cuentas y servicios de pago",
           "paragraphs": [
             "Si creas una cuenta, eres responsable de mantener la confidencialidad de tus credenciales. Las funciones o planes de pago, cuando existan, no convierten el contenido en asesoría personalizada y se rigen además por las condiciones específicas que se publiquen."
           ]
         },
         {
-          "title": "13. Cambios",
+          "title": "14. Cambios",
           "paragraphs": [
             "Podemos modificar el Sitio, sus metodologías y estos términos en cualquier momento. La versión vigente es la publicada en esta página con su fecha de actualización. El uso continuo del Sitio tras un cambio implica su aceptación."
           ]
         },
         {
-          "title": "14. Ley aplicable y jurisdicción",
+          "title": "15. Ley aplicable y jurisdicción",
           "paragraphs": [
             "Estos términos se rigen por {jurisdiction}. Cualquier controversia se someterá a los tribunales competentes de esa jurisdicción, salvo que la ley aplicable a los consumidores disponga otra cosa."
           ]
         },
         {
-          "title": "15. Divisibilidad",
+          "title": "16. Divisibilidad",
           "paragraphs": [
             "Si alguna disposición se considera inválida o inaplicable, las demás conservarán plena vigencia."
           ]
         },
         {
-          "title": "16. Contacto",
+          "title": "17. Contacto",
           "paragraphs": [
             "Para dudas sobre estos términos, escríbenos a {contact}."
           ]
@@ -985,5 +994,79 @@
         "error": "error"
       }
     }
+  },
+  "Onboarding": {
+    "title": "Completa tu perfil de inversionista",
+    "titleTerms": "Actualizamos nuestros términos",
+    "subtitle": "Nos ayuda a mostrarte estrategias e instrumentos adecuados para ti. Toma menos de un minuto.",
+    "subtitleTerms": "Revisa y acepta la nueva versión de los términos para seguir usando BuyHoldTime. Puedes ajustar tu perfil si quieres.",
+    "sectionProfile": "Tu perfil",
+    "sectionExperience": "Tu experiencia",
+    "sectionTerms": "Términos de uso",
+    "displayName": "Nombre",
+    "displayNamePh": "¿Cómo te llamamos?",
+    "country": "País de residencia",
+    "taxResidency": "Residencia fiscal",
+    "taxUS": "Estados Unidos",
+    "taxOther": "Otro país",
+    "taxCountry": "País de residencia fiscal",
+    "ucitsHint": "Te mostraremos también alternativas UCITS (CSPX, VUAA, CNDX, IB01), que suelen ser más eficientes fiscalmente fuera de EE. UU.",
+    "favoriteBroker": "Broker favorito",
+    "brokers": "Brokers que más usas",
+    "other": "Otro",
+    "select": "Selecciona…",
+    "experience": "Experiencia invirtiendo",
+    "instruments": "Instrumentos que usas o te interesan",
+    "stocks": "Acciones individuales",
+    "optionsExperience": "Experiencia con estrategias de opciones",
+    "riskTolerance": "Tolerancia al riesgo (opcional)",
+    "horizon": "Horizonte de inversión (opcional)",
+    "levels": {
+      "experience": {
+        "none": "Aún no invierto",
+        "lt1": "Menos de 1 año",
+        "1to3": "1 a 3 años",
+        "3to5": "3 a 5 años",
+        "gt5": "Más de 5 años"
+      },
+      "optionsExperience": {
+        "none": "Ninguna",
+        "basic": "Básica (calls/puts cubiertos)",
+        "intermediate": "Intermedia (spreads, coberturas)",
+        "advanced": "Avanzada"
+      },
+      "riskTolerance": {
+        "conservative": "Conservadora",
+        "moderate": "Moderada",
+        "aggressive": "Agresiva"
+      },
+      "horizon": {
+        "lt3": "Menos de 3 años",
+        "3to10": "3 a 10 años",
+        "gt10": "Más de 10 años"
+      }
+    },
+    "termsLink": "Leer los Términos de Uso y Aviso Legal completos",
+    "termsVersion": "Versión {version}",
+    "required": "Obligatorio",
+    "missing": "Completa los campos marcados y acepta las casillas obligatorias.",
+    "submit": "Aceptar y continuar",
+    "saving": "Guardando…",
+    "error": "No pudimos guardar tu perfil. Intenta de nuevo.",
+    "logout": "Cerrar sesión",
+    "welcomeSent": "¡Listo! Te enviamos un correo de bienvenida con los términos que aceptaste.",
+    "welcomeDone": "¡Listo! Tu perfil quedó guardado.",
+    "verifyBanner": "Te enviamos un correo para verificar tu cuenta. Revisa tu bandeja de entrada (y spam).",
+    "verifyResend": "Reenviar correo",
+    "verifyResent": "Correo reenviado."
+  },
+  "Auth": {
+    "forgot": "¿Olvidaste tu contraseña?",
+    "resetTitle": "Recuperar contraseña",
+    "resetHelp": "Escribe tu correo y te enviaremos un enlace para crear una nueva contraseña.",
+    "resetSubmit": "Enviar enlace",
+    "resetSent": "Si existe una cuenta con ese correo, te enviamos un enlace para restablecer la contraseña.",
+    "backToLogin": "Volver a iniciar sesión",
+    "signupTerms": "Al crear tu cuenta te pediremos aceptar los Términos de Uso y completar un breve perfil."
   }
 }

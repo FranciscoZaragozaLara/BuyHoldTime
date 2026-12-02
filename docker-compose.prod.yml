@@ -100,6 +100,14 @@ services:
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-}
       ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+      # Correo transaccional a usuarios (bienvenida; src/modules/mail/mailer.ts). Sin MAIL_* usa SMTP_*.
+      SITE_URL: https://${DOMAIN}
+      MAIL_SMTP_HOST: ${MAIL_SMTP_HOST:-}
+      MAIL_SMTP_PORT: ${MAIL_SMTP_PORT:-}
+      MAIL_SMTP_USER: ${MAIL_SMTP_USER:-}
+      MAIL_SMTP_PASS: ${MAIL_SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}
       ALERT_IGNORE_SOURCES: ${ALERT_IGNORE_SOURCES:-}
       # Aviso informativo «cerca de T1» por los mismos canales (off para apagarlo).
       SIGNAL_ALERTS: ${SIGNAL_ALERTS:-on}

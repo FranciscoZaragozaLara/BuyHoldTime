@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useLocale } from 'next-intl';
-import { X, Mail, Lock, LogIn, UserPlus, AlertCircle, Loader2 } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
+import { X, Mail, Lock, LogIn, UserPlus, AlertCircle, Loader2, CheckCircle2, KeyRound } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 
 interface AuthModalProps {
@@ -12,9 +12,12 @@ interface AuthModalProps {
 
 export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
   const locale = useLocale();
-  const { signInWithGoogle, signInWithMicrosoft, signInWithEmail, signUpWithEmail } = useAuth();
+  const tA = useTranslations('Auth');
+  const { signInWithGoogle, signInWithMicrosoft, signInWithEmail, signUpWithEmail, resetPassword } = useAuth();
 
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [mode, setMode] = useState<'login' | 'signup' | 'reset'>('login');
+  const [notice, setNotice] = useState<string | null>(null);
+  const switchMode = (m: 'login' | 'signup' | 'reset') => { setMode(m); setError(null); setNotice(null); };
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +30,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     setError(null);
     setIsSubmitting(true);
 
+    setNotice(null);
     try {
+      if (mode === 'reset') {
+        // Mismo mensaje exista o no la cuenta (no revelar qué correos están registrados).
+        try { await resetPassword(email); } catch (err: any) { if (!String(err?.code ?? err?.message).includes('user-not-found')) throw err; }
+        setNotice(tA('resetSent'));
+        return;
+      }
       if (mode === 'login') {
         await signInWithEmail(email, password);
       } else {
@@ -81,18 +91,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
         {/* Modal Header */}
         <div className="flex flex-col gap-1 text-center">
           <h2 className="text-xl font-extrabold text-white tracking-wide">
-            {mode === 'login' 
+            {mode === 'reset'
+              ? tA('resetTitle')
+              : mode === 'login'
               ? (locale === 'es' ? 'Iniciar Sesión en BuyHoldTime' : 'Sign In to BuyHoldTime')
               : (locale === 'es' ? 'Crear Cuenta en BuyHoldTime' : 'Create Account in BuyHoldTime')}
           </h2>
           <p className="text-xs text-slate-400">
-            {locale === 'es'
+            {mode === 'reset'
+              ? tA('resetHelp')
+              : locale === 'es'
               ? 'Accede a tus stocks, modelos de valoración y configuraciones'
               : 'Access your stocks, valuation models, and settings'}
           </p>
         </div>
 
         {/* OAuth Buttons */}
+        {mode !== 'reset' && <>
         <div className="flex flex-col gap-2.5">
           {/* Google Button */}
           <button
@@ -133,6 +148,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
           <span>{locale === 'es' ? 'o con correo' : 'or with email'}</span>
           <div className="flex-1 h-px bg-slate-800"></div>
         </div>
+        </>}
+
+        {notice && (
+          <div className="p-3 rounded-xl bg-accent-500/10 border border-accent-500/30 text-accent-300 text-xs flex items-center gap-2">
+            <CheckCircle2 size={14} className="shrink-0" />
+            <span>{notice}</span>
+          </div>
+        )}
 
         {/* Error Alert */}
         {error && (
@@ -159,7 +182,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
             />
           </div>
 
-          <div className="flex flex-col gap-1 text-left">
+          {mode !== 'reset' && <div className="flex flex-col gap-1 text-left">
             <label className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
               <Lock size={12} className="text-accent-400" />
               {locale === 'es' ? 'Contraseña' : 'Password'}
@@ -173,7 +196,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
               placeholder="••••••••"
               className="w-full py-2 px-3 rounded-xl bg-slate-950 border border-slate-800 text-white text-xs placeholder:text-slate-600 focus:outline-none focus:border-accent-400 transition"
             />
-          </div>
+            {mode === 'login' && (
+              <button type="button" onClick={() => switchMode('reset')} className="self-end mt-1 text-[11px] text-slate-400 hover:text-accent-400 hover:underline cursor-pointer">
+                {tA('forgot')}
+              </button>
+            )}
+          </div>}
+
+          {mode === 'signup' && <p className="text-[11px] leading-relaxed text-slate-400">{tA('signupTerms')}</p>}
 
           <button
             type="submit"
@@ -182,6 +212,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
           >
             {isSubmitting ? (
               <Loader2 size={16} className="animate-spin text-slate-950" />
+            ) : mode === 'reset' ? (
+              <>
+                <KeyRound size={14} />
+                <span>{tA('resetSubmit')}</span>
+              </>
             ) : mode === 'login' ? (
               <>
                 <LogIn size={14} />
@@ -198,15 +233,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
 
         {/* Mode Switcher Footer */}
         <div className="pt-3 border-t border-slate-800/80 text-center text-xs text-slate-400">
-          {mode === 'login' ? (
+          {mode === 'reset' ? (
+            <button type="button" onClick={() => switchMode('login')} className="font-bold text-accent-400 hover:underline cursor-pointer">
+              {tA('backToLogin')}
+            </button>
+          ) : mode === 'login' ? (
             <p>
               {locale === 'es' ? '¿No tienes una cuenta?' : "Don't have an account?"}{' '}
               <button
                 type="button"
-                onClick={() => {
-                  setMode('signup');
-                  setError(null);
-                }}
+                onClick={() => switchMode('signup')}
                 className="font-bold text-accent-400 hover:underline cursor-pointer ml-1"
               >
                 {locale === 'es' ? 'Regístrate aquí' : 'Sign up here'}
@@ -217,10 +253,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
               {locale === 'es' ? '¿Ya tienes una cuenta?' : 'Already have an account?'}{' '}
               <button
                 type="button"
-                onClick={() => {
-                  setMode('login');
-                  setError(null);
-                }}
+                onClick={() => switchMode('login')}
                 className="font-bold text-accent-400 hover:underline cursor-pointer ml-1"
               >
                 {locale === 'es' ? 'Inicia sesión' : 'Sign in'}
