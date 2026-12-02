@@ -24,6 +24,7 @@ import { computeThermoLive, LivePoints, THERMO_LIVE_TICKERS, THERMO_TICKERS, get
 import { publicSource } from './public-source';
 import { HY_BAA_SCALE } from './thermo-history';
 import { HY_MODEL } from './licensed-series';
+import { buyHoldScript, equityFileCandidates, equityStartsAt, firstEquityMismatch, isBuyHoldCode, metricsFileCandidates } from './buy-hold';
 
 // Día con mercado (lun–vie). Sáb/dom no operan y el BHT no se calcula.
 export function isTradingDayIso(isoDate: string): boolean {
@@ -211,6 +212,8 @@ export class BacktestingService {
       const fsSync = require('fs');
       const basePath = BACKTEST_DIR;
       if (LEGACY_BACKTESTS[code]) return LEGACY_BACKTESTS[code].script;
+      const bhScript = buyHoldScript(code, inferTicker(code, strat));
+      if (bhScript) return bhScript;
       const lower = code.toLowerCase();
       const inferredTicker = inferTicker(code, strat)?.toLowerCase();
       const candidates = [
@@ -265,15 +268,7 @@ export class BacktestingService {
     // Solo archivos de ESTA estrategia (o de su ticker si es buy&hold): nunca resultados de otra.
     const isBHStrategy = strategyCode.startsWith('BH_') || strategyCode.includes('_BH');
     const resolveResultFile = (code: string, start: string, ticker?: string): string => {
-      const lower = code.toLowerCase();
-      const legacy = LEGACY_BACKTESTS[code]?.prefix;
-      const candidates = [
-        `result_${lower}_${start}.json`,
-        `result_${lower}.json`,
-        legacy ? `result_${legacy}.json` : null,
-        isBHStrategy && ticker ? `result_${ticker.toLowerCase()}_bh_${start}.json` : null,
-        isBHStrategy && ticker ? `result_${ticker.toLowerCase()}_bh.json` : null,
-      ].filter(Boolean) as string[];
+      const candidates = metricsFileCandidates(code, start, ticker, LEGACY_BACKTESTS[code]?.prefix);
       for (const c of candidates) if (fs.existsSync(`${base}/${c}`)) return c;
       throw new Error(`Backtest ${code}: el script terminó pero no generó archivo de resultados (se buscó: ${candidates.join(', ')})`);
     };
@@ -484,9 +479,7 @@ export class BacktestingService {
     // Métricas completas del archivo de resultados del script (antes solo se actualizaba finalValue y el CAGR, la
     // caída máxima y el Sharpe quedaban los de la corrida original). Solo si el archivo es de ese mismo inicio.
     const refreshedMetrics = (code: string, start: string, ticker: string | undefined, finalValue: number | null) => {
-      const lower = code.toLowerCase();
-      const isBH = code.startsWith('BH_') || code.includes('_BH');
-      const files = [`result_${lower}_${start}.json`, `result_${lower}.json`, ...(isBH && ticker ? [`result_${ticker.toLowerCase()}_bh_${start}.json`, `result_${ticker.toLowerCase()}_bh.json`] : [])];
+      const files = metricsFileCandidates(code, start, ticker);
       const out: Record<string, number> = {};
       if (finalValue != null && Number.isFinite(finalValue)) out.finalValue = finalValue;
       for (const f of files) {
@@ -524,6 +517,8 @@ export class BacktestingService {
     };
     const resolveScript = (code: string, strat: any): string => {
       if (LEGACY_BACKTESTS[code]) return LEGACY_BACKTESTS[code].script;
+      const bhScript = buyHoldScript(code, inferTicker(code, strat));
+      if (bhScript) return bhScript;
       const lower = code.toLowerCase();
       const baseLower = lower.replace(/_v\d+$/, '');
       const inferredTicker = inferTicker(code, strat)?.toLowerCase();
@@ -590,13 +585,23 @@ export class BacktestingService {
             }
           }
         } catch {}
-        // Read equity file — for BH strategies prefer generic BH file (SPY_BH_ORIGIN maps to result_spy_bh_...)
+        // Curva: primero las fechadas con el inicio del run; en un buy & hold, una curva sin fecha solo si empieza
+        // en ese inicio (la genérica del ticker puede ser de otro: SPY desde 1993 en SPY_BH_2010).
         const lower = code.toLowerCase();
-        const isBH = code.includes('_BH') || code.startsWith('BH_');
-        const bhCandidates = isBH && ticker ? [`result_${ticker.toLowerCase()}_bh_${targetStart}_equity.json`, `result_${ticker.toLowerCase()}_bh_equity_full.json`] : [];
-        const candidates = isBH ? [...bhCandidates, `result_${lower}_${targetStart}_equity.json`, `result_${lower}_equity_full.json`, `result_${lower}.json`] : [`result_${lower}_${targetStart}_equity.json`, `result_${lower}_equity_full.json`, `result_${lower}.json`];
+        const isBH = isBuyHoldCode(code);
+        const candidates = equityFileCandidates(code, targetStart, ticker);
         let eq: any[] | null = null;
-        for (const c of candidates) { const p = pathMod.join(base, c); if (fsSync.existsSync(p)) { try { const raw = JSON.parse(fsSync.readFileSync(p, 'utf8')); eq = Array.isArray(raw) ? raw : raw.equity || null; if (eq && eq.length && eq[0].portfolioValue == null && eq[0].portfolio_value != null) eq = eq.map((e:any)=>({ date: e.date, portfolioValue: e.portfolio_value })); break; } catch {} } }
+        for (const c of candidates) {
+          const p = pathMod.join(base, c);
+          if (!fsSync.existsSync(p)) continue;
+          try {
+            const raw = JSON.parse(fsSync.readFileSync(p, 'utf8'));
+            let cand: any[] | null = Array.isArray(raw) ? raw : raw.equity || null;
+            if (cand && cand.length && cand[0].portfolioValue == null && cand[0].portfolio_value != null) cand = cand.map((e:any)=>({ date: e.date, portfolioValue: e.portfolio_value }));
+            if (isBH && cand && cand.length && !c.includes(targetStart) && !equityStartsAt(cand, targetStart)) continue;
+            eq = cand; break;
+          } catch {}
+        }
         // fallback: archivo genérico de buy & hold, solo para estrategias buy & hold (nunca el de otra estrategia)
         if (!eq && isBH) {
           const alt = pathMod.join(base, `result_${(ticker||'').toLowerCase()}_bh_${targetStart}_equity.json`);
@@ -616,10 +621,18 @@ export class BacktestingService {
         const regenAtMax = eqByDate.get(maxDate);
         const dbAtMax = maxRow ? Number(maxRow.portfolioValue) : null;
         const todayStr = new Date().toISOString().slice(0,10);
-        // Verificar 10 días previos por si alguno quedó con corte parcial (intradía) y planchar a cierre final (sin límite 1.5% para intradía)
+        // Discontinuidad: se compara toda la historia común salvo los últimos 10 días (pueden ser intradía y los
+        // plancha el bucle de abajo). Comparar solo en maxDate no detectaba una curva distinta si la regenerada aún
+        // no trae ese día (yfinance excluye hoy) ni una que difiere solo en medio.
         const checkDays = 10;
+        const recentFrom = (() => { const d = new Date(); d.setDate(d.getDate() - (checkDays - 1)); return d.toISOString().slice(0,10); })();
+        const dbCurve = await this.prisma.btEquityCurve.findMany({ where: { runId: target.id }, orderBy: { date: 'asc' }, select: { date: true, portfolioValue: true } });
+        const mismatch = firstEquityMismatch(dbCurve.map((r) => ({ date: r.date.toISOString().slice(0,10), value: Number(r.portfolioValue) })), eqByDate as Map<string, number>, recentFrom);
+        const needsFullReseed = mismatch != null;
+        if (mismatch) console.warn(`[streamRefreshRuns] ${code}: la curva guardada difiere de la regenerada desde ${mismatch}; se resiembra completa`);
+        // Verificar 10 días previos por si alguno quedó con corte parcial (intradía) y planchar a cierre final (sin límite 1.5% para intradía)
         let intradayFixed = 0;
-        for (let i=0;i<checkDays;i++) {
+        for (let i=0;i<(needsFullReseed ? 0 : checkDays);i++) {
           const d = new Date(); d.setDate(d.getDate()-i);
           const ds = d.toISOString().slice(0,10);
           const dbVal: any = await this.prisma.btEquityCurve.findFirst({ where: { runId: target.id, date: new Date(ds) } });
@@ -631,7 +644,6 @@ export class BacktestingService {
         }
         // Si el dato más reciente es intradía (hoy) y no es final, actualizarlo en próximos días: si regenAtMax difiere y maxDate==today, hacer upsert aunque no haya missing
         const isIntradayUpdate = maxDate === todayStr && regenAtMax!=null && dbAtMax!=null && regenAtMax !== dbAtMax;
-        const needsFullReseed = regenAtMax!=null && dbAtMax!=null && Math.abs(regenAtMax-dbAtMax)/Math.max(1,Math.abs(dbAtMax)) > 0.015;
         if ((isIntradayUpdate || intradayFixed>0) && !needsFullReseed) {
           if (isIntradayUpdate) {
             await this.prisma.btEquityCurve.updateMany({ where: { runId: target.id, date: new Date(maxDate) }, data: { portfolioValue: regenAtMax! } });
@@ -651,10 +663,10 @@ export class BacktestingService {
           await this.prisma.btEquityCurve.deleteMany({ where: { runId: target.id } });
           await this.prisma.btAllocation.deleteMany({ where: { runId: target.id } });
           await this.prisma.btTrade.deleteMany({ where: { runId: target.id } });
-          const allocCandidatesFull = [`result_${lower}_${targetStart}_allocations.json`, `result_${lower}_allocations.json`];
+          const allocCandidatesFull = [`result_${lower}_${targetStart}_allocations.json`, ...(isBH && ticker ? [`result_${ticker.toLowerCase()}_bh_${targetStart}_allocations.json`] : []), `result_${lower}_allocations.json`];
           let allocsFull: any[] = [];
           for (const c of allocCandidatesFull) { const p = pathMod.join(base,c); if (fsSync.existsSync(p)) { try{ allocsFull = JSON.parse(fsSync.readFileSync(p,'utf8')); break;}catch{}} }
-          const tradeCandidatesFull = [`result_${lower}_${targetStart}_trades.json`, `result_${lower}_trades.json`];
+          const tradeCandidatesFull = [`result_${lower}_${targetStart}_trades.json`, ...(isBH && ticker ? [`result_${ticker.toLowerCase()}_bh_${targetStart}_trades.json`] : []), `result_${lower}_trades.json`];
           let tradesFull: any[] = [];
           for (const c of tradeCandidatesFull) { const p = pathMod.join(base,c); if (fsSync.existsSync(p)) { try{ tradesFull = JSON.parse(fsSync.readFileSync(p,'utf8')); break;}catch{}} }
           for (let i=0;i<eq.length;i+=500){

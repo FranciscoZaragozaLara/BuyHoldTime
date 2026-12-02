@@ -13,6 +13,7 @@ import { syncIndicatorsTable } from './indicator-sync';
 import { notifyFrontendRevalidate } from './frontend-revalidate';
 import { PROVISIONAL_OF } from '../backtesting/provisional-series';
 import { FINRA_MARGIN_URL, readFinraWorkbook } from './finra-margin';
+import { buyHoldScript, equityFileCandidates, equityStartsAt, isBuyHoldCode } from '../backtesting/buy-hold';
 
 /** Series de Yahoo sin equivalente en FRED que se bajan a diario con las provisionales. */
 export const YAHOO_EXTRA = ['^VIX3M'];
@@ -452,22 +453,29 @@ export class MarketSyncService {
       const today = new Date().toISOString().slice(0, 10);
       if (maxDate >= today) { this.logger.log(`Patch skip ${code}: ya al día (${maxDate})`); continue; }
       try {
-        const isBH = code.includes('_BH') || code.startsWith('BH_');
-        const script = (() => {
+        const isBH = isBuyHoldCode(code);
+        const script = buyHoldScript(code, ticker) ?? (() => {
           const lower = code.toLowerCase();
           if (fs.existsSync(path.join(this.base, `run_${lower}.py`))) return `run_${lower}.py`;
-          if (isBH) return 'run_generic_bh.py';
           if (fs.existsSync(path.join(this.base, `run_${ticker.toLowerCase()}_bh.py`))) return `run_${ticker.toLowerCase()}_bh.py`;
           return 'run_generic_bh.py';
         })();
         await this.runPythonWithEnv(script, [], { TICKER: ticker, START_DATE: inception });
-        // Lee equity generado — dinámica según tipo
+        // Curva: solo de esta estrategia (o de su ticker si es buy & hold), primero la fechada con su inicio; una
+        // sin fecha solo si empieza en ese inicio (la genérica de SPY desde 1993 metía 3.2M en SPY_BH_2010).
         const lower = code.toLowerCase();
-        const candidates = isBH
-          ? [`result_${ticker.toLowerCase()}_bh_${inception}_equity.json`, `result_${ticker.toLowerCase()}_bh_equity_full.json`, `result_${lower}_${inception}_equity.json`]
-          : [`result_${lower}_${inception}_equity.json`, `result_${lower}_equity_full.json`, `result_${ticker.toLowerCase()}_bh_${inception}_equity.json`];
         let eq: any[] | null = null;
-        for (const c of candidates) { const p = path.join(this.base, c); if (fs.existsSync(p)) { try { const raw = JSON.parse(fs.readFileSync(p, 'utf8')); eq = Array.isArray(raw) ? raw : raw.equity || null; if (eq && eq[0]?.portfolio_value != null) eq = eq.map((e:any)=>({ date: e.date, portfolioValue: e.portfolio_value })); break; } catch {} } }
+        for (const c of equityFileCandidates(code, inception, ticker)) {
+          const p = path.join(this.base, c);
+          if (!fs.existsSync(p)) continue;
+          try {
+            const raw = JSON.parse(fs.readFileSync(p, 'utf8'));
+            let cand: any[] | null = Array.isArray(raw) ? raw : raw.equity || null;
+            if (cand && cand[0]?.portfolio_value != null) cand = cand.map((e:any)=>({ date: e.date, portfolioValue: e.portfolio_value }));
+            if (isBH && cand && cand.length && !c.includes(inception) && !equityStartsAt(cand, inception)) continue;
+            eq = cand; break;
+          } catch {}
+        }
         if (!eq || !eq.length) { this.logger.warn(`Patch skip ${code}: no equity file`); continue; }
         const missing = eq.filter((e: any) => (e.date || '').slice(0, 10) > maxDate);
         if (!missing.length) { this.logger.log(`Patch ${code}: ya al día (${maxDate})`); continue; }
