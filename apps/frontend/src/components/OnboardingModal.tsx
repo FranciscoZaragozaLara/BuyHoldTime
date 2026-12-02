@@ -41,6 +41,15 @@ export const OnboardingModal: React.FC = () => {
     return () => clearTimeout(id);
   }, [done]);
 
+  // Con el cuestionario abierto, la página de fondo no se desplaza (solo el cuerpo del modal).
+  const open = Boolean(user && onboarding?.needed && form && !done);
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, [open]);
+
   if (done) {
     return (
       <div className="fixed bottom-4 right-4 z-[60] max-w-sm p-3 rounded-xl border border-accent-500/40 bg-slate-900 text-xs text-slate-200 shadow-xl flex gap-2">
@@ -97,12 +106,16 @@ export const OnboardingModal: React.FC = () => {
   );
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-start sm:items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md overflow-y-auto">
-      <form onSubmit={submit} className="relative w-full max-w-2xl my-6 p-6 rounded-2xl border border-slate-800 bg-slate-900/95 shadow-2xl text-slate-100 flex flex-col gap-5">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-xl font-extrabold text-white">{reaccept ? t('titleTerms') : t('title')}</h2>
+    // Alto limitado a la ventana: encabezado y pie fijos, solo el cuerpo hace scroll. (Centrar con items-center un
+    // formulario más alto que la ventana recortaba el encabezado sin poder llegar a él.)
+    <div role="dialog" aria-modal="true" aria-labelledby="onboarding-title" className="fixed inset-0 z-[60] flex items-center justify-center p-2 sm:p-6 bg-slate-950/85 backdrop-blur-md">
+      <form onSubmit={submit} className="relative w-full max-w-2xl max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl text-slate-100 overflow-hidden">
+        <div className="shrink-0 flex flex-col gap-1 px-5 sm:px-6 pt-5 pb-4 border-b border-slate-800">
+          <h2 id="onboarding-title" className="text-lg sm:text-xl font-extrabold text-white">{reaccept ? t('titleTerms') : t('title')}</h2>
           <p className="text-xs text-slate-400">{reaccept ? t('subtitleTerms') : t('subtitle')}</p>
         </div>
+
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 sm:px-6 py-5 flex flex-col gap-5">
 
         {isEmailUser && !onboarding.emailVerified && !user.emailVerified && (
           <div className="p-3 rounded-xl border border-caution-500/30 bg-caution-500/5 text-xs text-caution-200 flex flex-wrap items-center gap-2">
@@ -191,9 +204,11 @@ export const OnboardingModal: React.FC = () => {
           ))}
           <Link href={termsPath(locale)} target="_blank" className="text-xs font-bold text-accent-400 hover:underline">{t('termsLink')} ↗</Link>
         </section>
+        </div>
 
+        <div className="shrink-0 flex flex-col gap-3 px-5 sm:px-6 py-4 border-t border-slate-800 bg-slate-900">
         {error && (
-          <div className="p-3 rounded-xl bg-risk-500/10 border border-risk-500/30 text-risk-400 text-xs flex items-center gap-2">
+          <div className="p-2.5 rounded-xl bg-risk-500/10 border border-risk-500/30 text-risk-400 text-xs flex items-center gap-2">
             <AlertCircle size={14} className="shrink-0" /> {error}
           </div>
         )}
@@ -205,6 +220,7 @@ export const OnboardingModal: React.FC = () => {
           <button type="submit" disabled={saving} className="py-2.5 px-5 rounded-xl bg-accent-500 hover:bg-accent-400 text-slate-950 font-black text-xs flex items-center gap-2 disabled:opacity-50 cursor-pointer">
             {saving ? <><Loader2 size={14} className="animate-spin" /> {t('saving')}</> : t('submit')}
           </button>
+        </div>
         </div>
       </form>
     </div>

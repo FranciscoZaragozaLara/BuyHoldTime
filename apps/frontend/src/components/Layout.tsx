@@ -152,8 +152,21 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
               </button>
             </div>
 
+            {/* Auth en móvil (antes solo existía en escritorio: en móvil no había forma de entrar ni registrarse) */}
+            {user ? (
+              <UserMenu />
+            ) : (
+              <button
+                onClick={() => setIsAuthModalOpen(true)}
+                aria-label={locale === 'es' ? 'Iniciar Sesión' : 'Sign In'}
+                className="p-2 rounded-lg border border-accent-500/30 bg-accent-500/10 text-accent-300 hover:bg-accent-500/20"
+              >
+                <LogIn size={18} />
+              </button>
+            )}
+
             {/* Hamburger Button */}
-            <button 
+            <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="p-2 rounded-lg text-slate-400 hover:text-slate-100 bg-slate-900/50"
               aria-label="Toggle Menu"
@@ -192,9 +205,18 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
               );
             })}
           </nav>
-          <a 
-            href="#subscribe" 
-            onClick={() => setMobileMenuOpen(false)} 
+          {!user && (
+            <button
+              onClick={() => { setMobileMenuOpen(false); setIsAuthModalOpen(true); }}
+              className="flex items-center justify-center gap-2 p-3 mt-4 rounded-xl text-sm font-bold border border-accent-500/30 bg-accent-500/10 text-accent-300 hover:bg-accent-500/20 transition"
+            >
+              <LogIn size={16} />
+              {locale === 'es' ? 'Iniciar Sesión' : 'Sign In'}
+            </button>
+          )}
+          <a
+            href="#subscribe"
+            onClick={() => setMobileMenuOpen(false)}
             className="flex items-center justify-center gap-2 p-3 mt-4 rounded-xl text-sm font-bold text-slate-950 bg-accent-400 hover:bg-accent-300 transition"
           >
             <Mail size={16} />
