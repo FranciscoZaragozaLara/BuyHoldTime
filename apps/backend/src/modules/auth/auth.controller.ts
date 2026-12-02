@@ -3,9 +3,10 @@ import { isBootstrapAdmin } from './admin-bootstrap.util';
 import { Controller, Get, Post, Body, UseGuards, Request, Headers, Query, Logger, UnauthorizedException, BadRequestException, ConflictException, HttpCode, HttpStatus } from '@nestjs/common';
 import {
   BROKERS, EXPERIENCE, HORIZON, INSTRUMENTS, OPTIONS_EXPERIENCE, RISK_TOLERANCE, TERMS_VERSION,
-  clausesFor, needsOnboarding, recommendsUcits, validateOnboarding, welcomeEmail, type Locale,
+  clausesFor, needsOnboarding, recommendsUcits, validateOnboarding, type Locale,
 } from './onboarding';
 import { mailerFromEnv } from '../mail/mailer';
+import { welcomeEmail } from './welcome-email';
 import { FirebaseAuthGuard, AuthenticatedUser } from './guards/firebase-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { Roles } from './decorators/roles.decorator';

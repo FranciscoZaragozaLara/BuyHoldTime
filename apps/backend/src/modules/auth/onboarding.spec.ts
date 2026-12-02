@@ -1,4 +1,5 @@
-import { CLAUSES, REQUIRED_CLAUSES, TERMS_VERSION, clausesFor, needsOnboarding, recommendsUcits, validateOnboarding, welcomeEmail } from './onboarding';
+import { CLAUSES, REQUIRED_CLAUSES, TERMS_VERSION, clausesFor, needsOnboarding, recommendsUcits, validateOnboarding } from './onboarding';
+import { compoundAt, welcomeEmail } from './welcome-email';
 import { mailerFromEnv } from '../mail/mailer';
 
 const valid = {
@@ -62,7 +63,7 @@ describe('casillas y correo de bienvenida', () => {
       name: '<Ana>', locale: 'es', acceptedAt: new Date('2026-12-02T18:00:00Z'), version: TERMS_VERSION,
       acceptedClauses: REQUIRED_CLAUSES, termsUrl: 'https://buyholdtime.com/es/terms', siteUrl: 'https://buyholdtime.com', ucits: true,
     });
-    expect(m.subject).toMatch(/Bienvenido/);
+    expect(m.subject).toMatch(/bienvenida/);
     expect(m.html).toContain('&lt;Ana&gt;');
     expect(m.html).not.toContain('<Ana>');
     expect(m.text).toContain(TERMS_VERSION);
@@ -70,7 +71,27 @@ describe('casillas y correo de bienvenida', () => {
     expect(m.text).toContain('renuncio a presentar demandas');
     expect(m.text).toContain('UCITS');
     expect(m.text).not.toContain('novedades, artículos'); // marketing no aceptado
-    expect(m.text).toMatch(/largo plazo|años, no en días/);
+    expect(m.text).toMatch(/años, no en días/);
+    // Casos de paciencia y disciplina, interés compuesto ilustrativo y botón a la plataforma
+    for (const who of ['Warren Buffett', 'Ronald Read', 'Grace Groner']) expect(m.html).toContain(who);
+    expect(m.text).toMatch(/Ilustrativo/);
+    expect(m.html).toContain('href="https://buyholdtime.com/es"');
+  });
+
+  it('interés compuesto del ejemplo: 10,000 al 10% anual', () => {
+    expect(compoundAt(10)).toBe(25937);
+    expect(compoundAt(20)).toBe(67275);
+    expect(compoundAt(30)).toBe(174494);
+  });
+
+  it('versión en inglés sin la tarjeta UCITS si la residencia fiscal es EE. UU.', () => {
+    const m = welcomeEmail({
+      name: 'Ann', locale: 'en', acceptedAt: new Date('2026-12-02T18:00:00Z'), version: TERMS_VERSION,
+      acceptedClauses: REQUIRED_CLAUSES, termsUrl: 'https://x.com/en/terms', siteUrl: 'https://x.com', ucits: false,
+    });
+    expect(m.subject).toMatch(/^Welcome/);
+    expect(m.text).not.toContain('UCITS');
+    expect(m.text).toContain('Patience');
   });
 
   it('UCITS solo para residencia fiscal fuera de EE. UU.', () => {
