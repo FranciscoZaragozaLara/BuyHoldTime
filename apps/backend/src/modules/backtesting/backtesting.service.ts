@@ -31,6 +31,31 @@ export function isTradingDayIso(isoDate: string): boolean {
   return dow !== 0 && dow !== 6;
 }
 
+// Estrategias cuyo script o archivo de resultados no sigue la convención run_<código>.py / result_<código>*.json
+// (BackTesting). Sin esta tabla el refresco no encontraba el script o, peor, tomaba el script o el archivo del
+// buy & hold del mismo ticker (VOO_SGOV_V9_2010 corría run_voo_bh.py; las Schiller guardaban el valor final de TQQQ).
+export const LEGACY_BACKTESTS: Readonly<Record<string, { script: string; prefix: string; args?: string[] }>> = {
+  SCHILLER_TQQQ_5A: { script: 'main_schiller.py', prefix: 'schiller_5a', args: ['--lookback', '60'] },
+  SCHILLER_TQQQ_10A: { script: 'main_schiller.py', prefix: 'schiller_10a', args: ['--lookback', '120'] },
+  SCHILLER_TQQQ_5A_MAX: { script: 'main_schiller_max.py', prefix: 'schiller_5a_max', args: ['--lookback', '60'] },
+  SCHILLER_TQQQ_10A_MAX: { script: 'main_schiller_max.py', prefix: 'schiller_10a_max', args: ['--lookback', '120'] },
+  SCHILLER_TQQQ_5A_MAX_CASH: { script: 'main_schiller_max_cash.py', prefix: 'schiller_5a_max_cash', args: ['--lookback', '60'] },
+  SCHILLER_TQQQ_10A_MAX_CASH: { script: 'main_schiller_max_cash.py', prefix: 'schiller_10a_max_cash', args: ['--lookback', '120'] },
+  SCHILLER_TQQQ_5A_MAX_CASH_SLOW: { script: 'main_schiller_5a_slow.py', prefix: 'schiller_5a_max_cash_slow' },
+  SCHILLER_TQQQ_5A_RISK_D: { script: 'run_risk_d_v2.py', prefix: 'schiller_5a_risk_d' },
+  SCHILLER_TQQQ_5A_RISK_D_V3: { script: 'run_risk_d_v3.py', prefix: 'schiller_5a_risk_d_v3' },
+  SCHILLER_TQQQ_5A_RISK_D_V4: { script: 'run_risk_d_v4.py', prefix: 'schiller_5a_risk_d_v4' },
+  SCHILLER_TQQQ_5A_RISK_D_V4_V5: { script: 'run_risk_d_v4_v5.py', prefix: 'schiller_5a_risk_d_v4_v5' },
+  SCHILLER_TQQQ_5A_RISK_D_V6: { script: 'run_risk_d_v6.py', prefix: 'schiller_5a_risk_d_v6' },
+  SCHILLER_TQQQ_3A_RISK_D_V6: { script: 'run_risk_d_3a_v6.py', prefix: 'schiller_3a_risk_d_v6' },
+  SCHILLER_TQQQ_3A_RISK_D_V7: { script: 'run_risk_d_3a_v7.py', prefix: 'schiller_3a_risk_d_v7' },
+  SCHILLER_TQQQ_3A_RISK_D_V8: { script: 'run_risk_d_3a_v8.py', prefix: 'schiller_3a_risk_d_v8' },
+  SCHILLER_TQQQ_3A_RISK_D_V8_ZILPH: { script: 'run_risk_d_3a_v8_zilph.py', prefix: 'schiller_3a_risk_d_v8_zilph' },
+  SPY_SGOV_V8_2010: { script: 'run_spy_sgov_2010.py', prefix: 'spy_sgov_2010' },
+  SPY_SGOV_V9_2010: { script: 'run_spy_sgov_v9.py', prefix: 'spy_sgov_v9' },
+  VOO_SGOV_V9_2010: { script: 'run_voo_sgov_v9.py', prefix: 'voo_sgov_v9' },
+};
+
 @Injectable()
 export class BacktestingService {
   private readonly liveCache = new NodeCache({ stdTTL: 0, checkperiod: 60 });
@@ -185,6 +210,7 @@ export class BacktestingService {
     const resolveScript = (code: string, strat: any): string => {
       const fsSync = require('fs');
       const basePath = BACKTEST_DIR;
+      if (LEGACY_BACKTESTS[code]) return LEGACY_BACKTESTS[code].script;
       const lower = code.toLowerCase();
       const inferredTicker = inferTicker(code, strat)?.toLowerCase();
       const candidates = [
@@ -229,7 +255,7 @@ export class BacktestingService {
       const ticker = inferTicker(strategyCode, strategy) || (strategy as any)?.paramsSchema?.ticker as string | undefined;
       const env: any = { ...process.env, START_DATE: startDate };
       if (ticker) env.TICKER = ticker.toUpperCase();
-      const proc = spawn(PYTHON_BIN, [script], { cwd: base, env });
+      const proc = spawn(PYTHON_BIN, [script, ...(LEGACY_BACKTESTS[strategyCode]?.args ?? [])], { cwd: base, env });
       let stderr = '';
       proc.stderr.on('data', d => stderr += d.toString());
       proc.on('close', code => code === 0 ? resolve() : reject(new Error(`Backtest failed ${code}: ${stderr.slice(0,500)}`)));
@@ -240,9 +266,11 @@ export class BacktestingService {
     const isBHStrategy = strategyCode.startsWith('BH_') || strategyCode.includes('_BH');
     const resolveResultFile = (code: string, start: string, ticker?: string): string => {
       const lower = code.toLowerCase();
+      const legacy = LEGACY_BACKTESTS[code]?.prefix;
       const candidates = [
         `result_${lower}_${start}.json`,
         `result_${lower}.json`,
+        legacy ? `result_${legacy}.json` : null,
         isBHStrategy && ticker ? `result_${ticker.toLowerCase()}_bh_${start}.json` : null,
         isBHStrategy && ticker ? `result_${ticker.toLowerCase()}_bh.json` : null,
       ].filter(Boolean) as string[];
@@ -261,6 +289,7 @@ export class BacktestingService {
       `${base}/result_${lowerCode}_${startDate}_${kind}.json`,
       ...(bhTicker ? [`${base}/result_${bhTicker}_bh_${startDate}_${kind}.json`] : []),
       `${base}/result_${lowerCode}_${undated}.json`,
+      ...(LEGACY_BACKTESTS[strategyCode] ? [`${base}/result_${LEGACY_BACKTESTS[strategyCode].prefix}_${undated}.json`] : []),
       ...(bhTicker ? [`${base}/result_${bhTicker}_bh_${undated}.json`] : []),
     ];
 
@@ -452,6 +481,34 @@ export class BacktestingService {
     const fsSync = await import('fs');
     const pathMod = await import('path');
     const base = BACKTEST_DIR;
+    // Métricas completas del archivo de resultados del script (antes solo se actualizaba finalValue y el CAGR, la
+    // caída máxima y el Sharpe quedaban los de la corrida original). Solo si el archivo es de ese mismo inicio.
+    const refreshedMetrics = (code: string, start: string, ticker: string | undefined, finalValue: number | null) => {
+      const lower = code.toLowerCase();
+      const isBH = code.startsWith('BH_') || code.includes('_BH');
+      const files = [`result_${lower}_${start}.json`, `result_${lower}.json`, ...(isBH && ticker ? [`result_${ticker.toLowerCase()}_bh_${start}.json`, `result_${ticker.toLowerCase()}_bh.json`] : [])];
+      const out: Record<string, number> = {};
+      if (finalValue != null && Number.isFinite(finalValue)) out.finalValue = finalValue;
+      for (const f of files) {
+        const p = pathMod.join(base, f);
+        if (!fsSync.existsSync(p)) continue;
+        try {
+          const m: any = JSON.parse(fsSync.readFileSync(p, 'utf8'));
+          const st = String(m.start_date ?? m.startDate ?? start).slice(0, 10);
+          if (st !== start) continue;
+          const num = (v: any) => (v == null || !Number.isFinite(Number(v)) ? undefined : Number(v));
+          const pick: Record<string, number | undefined> = {
+            totalReturn: num(m.total_return ?? m.totalReturn), cagr: num(m.cagr), sharpe: num(m.sharpe),
+            maxDrawdown: num(m.max_drawdown ?? m.maxDrawdown), maxDdLength: num(m.max_dd_length ?? m.maxDdLength) != null ? Math.round(num(m.max_dd_length ?? m.maxDdLength)!) : undefined,
+            numTrades: num(m.num_trades ?? m.numTrades) != null ? Math.round(num(m.num_trades ?? m.numTrades)!) : undefined, winRate: num(m.win_rate ?? m.winRate), sqn: num(m.sqn),
+          };
+          for (const [k, v] of Object.entries(pick)) if (v !== undefined) out[k] = v;
+          if (out.finalValue == null && num(m.final_value ?? m.finalValue) !== undefined) out.finalValue = num(m.final_value ?? m.finalValue)!;
+          break;
+        } catch { /* archivo ilegible: solo finalValue */ }
+      }
+      return out;
+    };
     const inferTicker = (code: string, strat: any): string | undefined => {
       const explicit = (strat?.paramsSchema?.ticker as string | undefined)?.toUpperCase();
       if (explicit) return explicit;
@@ -466,6 +523,7 @@ export class BacktestingService {
       return undefined;
     };
     const resolveScript = (code: string, strat: any): string => {
+      if (LEGACY_BACKTESTS[code]) return LEGACY_BACKTESTS[code].script;
       const lower = code.toLowerCase();
       const baseLower = lower.replace(/_v\d+$/, '');
       const inferredTicker = inferTicker(code, strat)?.toLowerCase();
@@ -505,14 +563,14 @@ export class BacktestingService {
         await new Promise<void>((resolve, reject) => {
           const env: any = { ...process.env, START_DATE: targetStart, STRATEGY_CODE: code };
           if (ticker) env.TICKER = ticker.toUpperCase();
-          const proc = spawn(PYTHON_BIN, [pathMod.join(base, script)], { cwd: base, env });
+          const proc = spawn(PYTHON_BIN, [pathMod.join(base, script), ...(LEGACY_BACKTESTS[code]?.args ?? [])], { cwd: base, env });
           let stderr = '';
           proc.stderr.on('data', (d) => (stderr += d.toString()));
           proc.on('close', (c) => (c === 0 ? resolve() : reject(new Error(`${script} exit ${c}: ${stderr.slice(0,500)}`))));
         });
         // Si se usó script base para variante _V*, copiar resultados al nombre esperado (dinámico para cualquier futura estrategia)
         try {
-          const lowerBase = code.toLowerCase().replace(/_v\d+$/,'');
+          const lowerBase = LEGACY_BACKTESTS[code]?.prefix ?? code.toLowerCase().replace(/_v\d+$/,'');
           const lowerExpect = code.toLowerCase();
           if (lowerBase !== lowerExpect) {
             const toCopy = ['.json','_trades.json','_allocations.json','_equity_full.json','_events.json',`_${targetStart}.json`,`_${targetStart}_trades.json`,`_${targetStart}_allocations.json`,`_${targetStart}_equity.json`,`_${targetStart}_events.json`];
@@ -539,8 +597,8 @@ export class BacktestingService {
         const candidates = isBH ? [...bhCandidates, `result_${lower}_${targetStart}_equity.json`, `result_${lower}_equity_full.json`, `result_${lower}.json`] : [`result_${lower}_${targetStart}_equity.json`, `result_${lower}_equity_full.json`, `result_${lower}.json`];
         let eq: any[] | null = null;
         for (const c of candidates) { const p = pathMod.join(base, c); if (fsSync.existsSync(p)) { try { const raw = JSON.parse(fsSync.readFileSync(p, 'utf8')); eq = Array.isArray(raw) ? raw : raw.equity || null; if (eq && eq.length && eq[0].portfolioValue == null && eq[0].portfolio_value != null) eq = eq.map((e:any)=>({ date: e.date, portfolioValue: e.portfolio_value })); break; } catch {} } }
-        // fallback: try reading generic bh file
-        if (!eq) {
+        // fallback: archivo genérico de buy & hold, solo para estrategias buy & hold (nunca el de otra estrategia)
+        if (!eq && isBH) {
           const alt = pathMod.join(base, `result_${(ticker||'').toLowerCase()}_bh_${targetStart}_equity.json`);
           if (fsSync.existsSync(alt)) eq = JSON.parse(fsSync.readFileSync(alt, 'utf8'));
         }
@@ -586,7 +644,7 @@ export class BacktestingService {
             // no-op, allocations will be handled via full reseed if needed, but at least equity is final
           }catch{}
           if (afterDate) await this.prisma.btBacktestRun.update({ where: { id: target.id }, data: { endDate: new Date(afterDate) } });
-          if (afterValue != null) await this.prisma.btBacktestMetrics.updateMany({ where: { runId: target.id }, data: { finalValue: afterValue } });
+          await this.prisma.btBacktestMetrics.updateMany({ where: { runId: target.id }, data: refreshedMetrics(code, targetStart, ticker, afterValue) });
           newDays = 1;
         } else if (needsFullReseed) {
           // cambio de lógica detectado: borrar y reinsertar toda la curva para evitar salto artificial
@@ -623,7 +681,7 @@ export class BacktestingService {
             }
           }
           if (afterDate) await this.prisma.btBacktestRun.update({ where: { id: target.id }, data: { endDate: new Date(afterDate) } });
-          if (afterValue != null) await this.prisma.btBacktestMetrics.updateMany({ where: { runId: target.id }, data: { finalValue: afterValue } });
+          await this.prisma.btBacktestMetrics.updateMany({ where: { runId: target.id }, data: refreshedMetrics(code, targetStart, ticker, afterValue) });
           newDays = eq.length;
         } else {
         const missing = eq.filter((e:any) => (e.date||'').slice(0,10) > maxDate);
@@ -649,7 +707,7 @@ export class BacktestingService {
             })), skipDuplicates: true });
           }
           if (afterDate) await this.prisma.btBacktestRun.update({ where: { id: target.id }, data: { endDate: new Date(afterDate) } });
-          if (afterValue != null) await this.prisma.btBacktestMetrics.updateMany({ where: { runId: target.id }, data: { finalValue: afterValue } });
+          await this.prisma.btBacktestMetrics.updateMany({ where: { runId: target.id }, data: refreshedMetrics(code, targetStart, ticker, afterValue) });
         }
         }
       } catch (e:any) { status='error'; error = e.message?.slice(0,400) || String(e); }
