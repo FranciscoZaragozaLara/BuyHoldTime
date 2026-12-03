@@ -18,6 +18,8 @@ sistema común `apps/backend/src/modules/mail/email-theme.ts` y cumple estos pri
 - Orden: saludo personal → dato principal en una tarjeta destacada → secciones con título e ícono (`ui.h2(t, '📈')`)
   → llamada a la acción → nota de inversión responsable → pie.
 - Una sola llamada a la acción principal (`ui.button`), que lleva al portal.
+- Gráficas de rango (p. ej. BHT mensual): barra del mínimo al máximo con la línea del cierre y el número del cierre arriba;
+  eje ajustado al rango del periodo; íconos 🟢/🔴 para el mejor momento de compra/venta y ★ para el mejor día.
 - Tablas con encabezado en versalitas gris, filas con línea fina, números en tipografía monoespaciada y
   variaciones con flecha y color (`ui.pctCell`: ▲ verde / ▼ rojo; lo que redondea a 0 va gris y sin flecha).
 - Íconos (emoji) para orientar, nunca como único portador de información.
@@ -27,7 +29,9 @@ sistema común `apps/backend/src/modules/mail/email-theme.ts` y cumple estos pri
   (barras horizontales o verticales con `height`), no imágenes.
 - Ancho máximo 600 px; en móvil (`@media max-width:620px`) las columnas `.col` se apilan y `.hide-sm` se oculta.
 - **Preheader** oculto con el resumen del correo.
-- Tamaño < 102 KB (Gmail recorta): el resumen diario pesa ~84 KB (vigilar al agregar secciones).
+- Tamaño < 102 KB (Gmail recorta): el resumen diario pesa ~82 KB (vigilar al agregar secciones). Para ahorrar peso,
+  la fuente de marca va una vez en el `<style>` del encabezado con `!important` y en línea solo un respaldo corto
+  (`FONT` = Arial); las celdas vacías de las gráficas no llevan estilos.
 - Siempre versión de **texto plano** con el mismo contenido.
 - Todo texto dinámico pasa por `esc()`.
 

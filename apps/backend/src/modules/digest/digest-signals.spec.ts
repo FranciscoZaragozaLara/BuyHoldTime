@@ -1,4 +1,4 @@
-import { bestBuy, bestSell, closeOnOrAfter, clusters, recentEvents, type LadderEvent, type RouteInstruments } from './digest-signals';
+import { bestBuy, bestSell, changeSince, closeOnOrAfter, clusters, recentEvents, type LadderEvent, type RouteInstruments } from './digest-signals';
 
 // Serie diaria sintética: sube a 120 (pico 1-mar), cae a 80 (fondo 1-may), recupera a 130 (hoy 30-jun).
 function series(scale = 1) {
@@ -79,5 +79,14 @@ describe('eventos recientes', () => {
     expect(r[0].outcomes[0].symbol).toBe('^GSPC');
     expect(r[0].outcomes[0].pct).toBeGreaterThan(0);
     expect(r[2].outcomes).toEqual([]); // vendió el 15-jun y el precio siguió subiendo: no hay resultado positivo
+  });
+});
+
+describe('variación desde una fecha', () => {
+  it('todos los instrumentos, con signo', () => {
+    const r = changeSince(inst, '2026-03-01');
+    expect(r.map((x) => x.symbol)).toEqual(['^GSPC', 'QQQ', 'TQQQ']);
+    expect(r[0].pct).toBeCloseTo((130 / 120 - 1) * 100, 6);
+    expect(changeSince(inst, '2026-07-01')).toEqual([]);
   });
 });

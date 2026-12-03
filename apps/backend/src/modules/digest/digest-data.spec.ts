@@ -1,4 +1,4 @@
-import { monthBefore, monthlyBht, parseCap, perfFromSeries, topByCap, topGainers, valueOnOrBefore, type DigestStock } from './digest-data';
+import { bhtExtremes, monthBefore, monthlyBht, parseCap, perfFromSeries, topByCap, topGainers, valueOnOrBefore, type DigestStock } from './digest-data';
 
 describe('parseCap', () => {
   it('entiende T/B/M/K y rechaza lo demás', () => {
@@ -37,16 +37,22 @@ describe('perfFromSeries', () => {
 });
 
 describe('BHT mensual', () => {
-  it('promedia por mes y se queda con los últimos 12 meses', () => {
+  it('cierre, mínimo y máximo por mes, últimos 12 meses', () => {
     const rows = [];
     for (let m = 1; m <= 14; m++) {
-      const y = m <= 12 ? 2025 : 2026, mm = m <= 12 ? m : m - 12;
-      rows.push({ date: `${y}-${String(mm).padStart(2, '0')}-10`, value: 40 + m }, { date: `${y}-${String(mm).padStart(2, '0')}-20`, value: 42 + m });
+      const y = m <= 12 ? 2025 : 2026, mm = String(m <= 12 ? m : m - 12).padStart(2, '0');
+      rows.push({ date: `${y}-${mm}-05`, value: 50 + m }, { date: `${y}-${mm}-15`, value: 40 + m }, { date: `${y}-${mm}-25`, value: 45 + m });
     }
     const out = monthlyBht(rows, 12);
     expect(out).toHaveLength(12);
     expect(out[0].month).toBe('2025-03');
-    expect(out[11]).toEqual({ month: '2026-02', value: 55 });
+    expect(out[11]).toEqual({ month: '2026-02', close: 59, min: 54, max: 64, minDate: '2026-02-15', maxDate: '2026-02-05' });
+  });
+  it('extremos del BHT desde una fecha (primero en empate)', () => {
+    const rows = [{ date: '2026-01-02', value: 60 }, { date: '2026-02-02', value: 45 }, { date: '2026-03-02', value: 45 }, { date: '2026-04-02', value: 75 }];
+    expect(bhtExtremes(rows)).toEqual({ low: { date: '2026-02-02', value: 45 }, high: { date: '2026-04-02', value: 75 } });
+    expect(bhtExtremes(rows, '2026-03-01')?.low.date).toBe('2026-03-02');
+    expect(bhtExtremes([], '')).toBeNull();
   });
   it('valor en la última fecha ≤ d', () => {
     const rows = [{ date: '2026-11-01', value: 50 }, { date: '2026-11-03', value: 52 }];

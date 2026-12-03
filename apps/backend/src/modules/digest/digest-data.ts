@@ -1,6 +1,9 @@
 // Datos del resumen diario: funciones puras (digest-data.spec.ts). La consulta a la BD está en digest.service.ts.
 import type { BuyCase, RecentEvent, SellCase } from './digest-signals';
 
+/** Un día del BHT y la variación de cada instrumento desde ese día hasta hoy (en %). */
+export type BhtMoment = { date: string; value: number; since: { symbol: string; pct: number }[] };
+
 export type PricePoint = { date: string; close: number };
 export type Perf = { date: string; close: number; day: number | null; m1: number | null; ytd: number | null };
 
@@ -14,8 +17,11 @@ export type DigestData = {
     value: number; prev: number | null; monthAgo: number | null; trend: string | null;
     parts: DigestPart[]; hyBonus: number; liqBonus: number; oilBonus: number;
   };
-  bhtMonthly: { month: string; value: number }[]; // promedio mensual, últimos 12 meses (el último puede ir en curso)
+  bhtMonthly: MonthRange[]; // cierre, mínimo y máximo por mes, últimos 12 meses (el último puede ir en curso)
   bht30: { date: string; value: number }[]; // BHT diario de los últimos 30 días naturales
+  /** Mejor día para comprar según el BHT (el más bajo) en los últimos 30 días, y extremos del año, con lo que pasó después. */
+  best30: BhtMoment | null;
+  year: { buy: BhtMoment; sell: BhtMoment } | null;
   signals: { recent: RecentEvent[]; buy: BuyCase[]; sell: SellCase[] };
   indices: DigestInstrument[];
   topCap: DigestStock[];
@@ -63,19 +69,36 @@ export function perfFromSeries(series: PricePoint[]): Perf | null {
 }
 
 /** Promedio mensual del BHT de los últimos `months` meses que terminan en el mes de la última fecha. */
-export function monthlyBht(rows: { date: string; value: number }[], months = 12): { month: string; value: number }[] {
+export type MonthRange = { month: string; close: number; min: number; max: number; minDate: string; maxDate: string };
+const r1 = (v: number) => Math.round(v * 10) / 10;
+
+/** Por mes (últimos `months` meses que terminan en el mes de la última fecha): cierre, mínimo y máximo del BHT. */
+export function monthlyBht(rows: { date: string; value: number }[], months = 12): MonthRange[] {
   if (!rows.length) return [];
-  const sorted = [...rows].sort((a, b) => a.date.localeCompare(b.date));
+  const sorted = [...rows].filter((r) => Number.isFinite(r.value)).sort((a, b) => a.date.localeCompare(b.date));
+  if (!sorted.length) return [];
   const lastMonth = sorted[sorted.length - 1].date.slice(0, 7);
   const firstMonth = minusMonths(`${lastMonth}-01`, months - 1).slice(0, 7);
-  const acc = new Map<string, { sum: number; n: number }>();
+  const acc = new Map<string, MonthRange>();
   for (const r of sorted) {
     const m = r.date.slice(0, 7);
-    if (m < firstMonth || !Number.isFinite(r.value)) continue;
-    const a = acc.get(m) ?? { sum: 0, n: 0 };
-    a.sum += r.value; a.n += 1; acc.set(m, a);
+    if (m < firstMonth) continue;
+    const a = acc.get(m);
+    if (!a) { acc.set(m, { month: m, close: r.value, min: r.value, max: r.value, minDate: r.date, maxDate: r.date }); continue; }
+    a.close = r.value; // filas en orden: la última del mes es el cierre
+    if (r.value < a.min) { a.min = r.value; a.minDate = r.date; }
+    if (r.value > a.max) { a.max = r.value; a.maxDate = r.date; }
   }
-  return [...acc.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([month, a]) => ({ month, value: Math.round((a.sum / a.n) * 10) / 10 }));
+  return [...acc.values()].sort((a, b) => a.month.localeCompare(b.month)).map((a) => ({ ...a, close: r1(a.close), min: r1(a.min), max: r1(a.max) }));
+}
+
+/** Día con el BHT más bajo (mejor momento de compra según el BHT) y más alto (de venta) desde `from`; el primero en empate. */
+export function bhtExtremes(rows: { date: string; value: number }[], from = ''): { low: { date: string; value: number }; high: { date: string; value: number } } | null {
+  const w = rows.filter((r) => r.date >= from && Number.isFinite(r.value)).sort((a, b) => a.date.localeCompare(b.date));
+  if (!w.length) return null;
+  let low = w[0], high = w[0];
+  for (const r of w) { if (r.value < low.value) low = r; if (r.value > high.value) high = r; }
+  return { low: { date: low.date, value: low.value }, high: { date: high.date, value: high.value } };
 }
 
 /** Valor en la última fecha ≤ d (para «hace un mes» del BHT). */

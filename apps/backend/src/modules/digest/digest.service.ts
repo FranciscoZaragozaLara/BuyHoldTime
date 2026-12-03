@@ -14,11 +14,11 @@ import { mailerFromEnv, type Mailer } from '../mail/mailer';
 import { unsubscribeHeaders, unsubscribeSecret, unsubscribeUrl } from '../mail/unsubscribe';
 import type { EmailLocale } from '../mail/email-theme';
 import {
-  monthBefore, monthlyBht, parseCap, perfFromSeries, topByCap, topGainers, valueOnOrBefore,
+  bhtExtremes, monthBefore, monthlyBht, parseCap, perfFromSeries, topByCap, topGainers, valueOnOrBefore, type BhtMoment,
   type DigestData, type DigestInstrument, type DigestStock, type PricePoint,
 } from './digest-data';
 import { digestEmail } from './digest-email';
-import { bestBuy, bestSell, clusters, recentEvents, type BuyCase, type LadderEvent, type Route, type RouteInstruments, type SellCase } from './digest-signals';
+import { bestBuy, bestSell, changeSince, clusters, recentEvents, type BuyCase, type LadderEvent, type Route, type RouteInstruments, type SellCase } from './digest-signals';
 
 const INDICES: { symbol: string; name: string; source: 'bt' | 'hp' }[] = [
   { symbol: '^GSPC', name: 'S&P 500', source: 'bt' },
@@ -121,10 +121,17 @@ export class DigestService {
       .map((r) => ({ date: r.date, value: Number(r.value) }));
     const bhtAt = (d: string) => valueOnOrBefore(allBht, d);
     const from30 = shiftDays(session, -30);
+    const bht30 = hist.filter((r) => r.date > from30);
+    const bhtMonthly = monthlyBht(hist, 12);
+    const moment = (p: { date: string; value: number }): BhtMoment => ({ ...p, since: changeSince(inst, p.date) });
+    const ext30 = bhtExtremes(bht30);
+    const extYear = bhtMonthly.length ? bhtExtremes(hist, `${bhtMonthly[0].month}-01`) : null;
 
     return {
       date: session,
-      bht30: hist.filter((r) => r.date > from30),
+      bht30,
+      best30: ext30 ? moment(ext30.low) : null,
+      year: extYear ? { buy: moment(extYear.low), sell: moment(extYear.high) } : null,
       signals: {
         recent: recentEvents(events, shiftDays(session, -29), inst, bhtAt),
         buy: (['voo', 'qqq'] as Route[]).map((r) => bestBuy(events, r, inst, bhtAt)).filter((x): x is BuyCase => !!x),
@@ -138,7 +145,7 @@ export class DigestService {
         parts: (live?.parts ?? []).map((p: any) => ({ key: p.key, score: Number(p.score), weight: Number(p.weight), value: p.value == null ? null : Number(p.value), band: p.band ?? null })),
         hyBonus: Number(live?.hy?.bonus ?? 0), liqBonus: Number(live?.liq?.bonus ?? 0), oilBonus: Number(live?.oil?.bonus ?? 0),
       },
-      bhtMonthly: monthlyBht(hist, 12),
+      bhtMonthly,
       indices,
       topCap: topByCap(stocks, 5),
       gainers: topGainers(stocks, session, 5),

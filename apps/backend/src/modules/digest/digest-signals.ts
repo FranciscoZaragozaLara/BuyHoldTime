@@ -37,6 +37,14 @@ export function clusters<E extends { date: string }>(events: E[], gapDays = 120)
 }
 
 export type EventOutcome = { symbol: string; pct: number };
+
+/** Variación de cada instrumento (S&P 500, QQQ, TQQQ) desde el cierre de `date` (o el siguiente) hasta hoy. */
+export function changeSince(inst: RouteInstruments, date: string): EventOutcome[] {
+  return [...inst.voo, ...inst.qqq].flatMap(({ symbol, series }) => {
+    const at = closeOnOrAfter(series, date), now = last(series);
+    return at && now && now.date > at.date ? [{ symbol, pct: pct(now.close, at.close) }] : [];
+  });
+}
 export type RecentEvent = LadderEvent & { bht: number | null; outcomes: EventOutcome[] };
 
 /**

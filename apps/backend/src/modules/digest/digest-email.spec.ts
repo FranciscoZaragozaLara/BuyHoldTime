@@ -14,7 +14,9 @@ const data: DigestData = {
       { key: 'FG', score: 32, weight: 10, value: 32.4 },
     ],
   },
-  bhtMonthly: [{ month: '2026-01', value: 55 }, { month: '2026-12', value: 62 }],
+  bhtMonthly: [{ month: '2026-01', close: 55, min: 48.2, max: 61, minDate: '2026-01-20', maxDate: '2026-01-05' }, { month: '2026-12', close: 62, min: 61.5, max: 62.4, minDate: '2026-12-01', maxDate: '2026-12-02' }],
+  best30: { date: '2026-11-20', value: 57.3, since: [{ symbol: '^GSPC', pct: 1.2 }, { symbol: 'QQQ', pct: 2.0 }, { symbol: 'TQQQ', pct: 5.8 }] },
+  year: { buy: { date: '2026-01-20', value: 48.2, since: [{ symbol: '^GSPC', pct: 9.5 }] }, sell: { date: '2026-05-13', value: 74.9, since: [{ symbol: '^GSPC', pct: -3.1 }] } },
   indices: [
     { symbol: '^GSPC', name: 'S&P 500', date: '2026-12-02', close: 7401.26, day: -0.03, m1: 1.2, ytd: 18.4 },
     { symbol: 'QQQ', name: 'Nasdaq-100', date: '2026-12-02', close: 666.26, day: -0.58, m1: 0.9, ytd: 21 },
@@ -61,6 +63,16 @@ describe('digestEmail', () => {
     expect(m.text).toContain('QQQ de -11.0% a -0.6%');
     expect(m.text).toContain('hoy llevarías esta ventaja');
     expect(m.html).toContain('Resultados históricos e hipotéticos');
+  });
+
+  it('mejor día de compra en 30 días y extremos del año con rango mensual', () => {
+    expect(m.html).toContain('Mejor día para comprar según el BHT (30 días)');
+    expect(m.text).toContain('★ Mejor día para comprar según el BHT (30 días): 20 nov 2026 · BHT 57.3 — desde entonces: S&P 500 +1.2% · QQQ +2.0% · TQQQ +5.8%');
+    expect(m.text).toContain('Mejor momento de compra según el BHT: 20 ene 2026 · BHT 48.2');
+    expect(m.text).toContain('Mejor momento de venta según el BHT: 13 may 2026 · BHT 74.9 — desde entonces: S&P 500 -3.1%');
+    expect(m.text).toContain('ene 48–61 (cierre 55)');
+    expect(m.html).toContain('🟢');
+    expect(m.html).toContain('rango del mes (mín–máx)');
   });
 
   it('sin señales recientes muestra el aviso de espera', () => {

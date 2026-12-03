@@ -13,8 +13,12 @@ export const EMAIL = {
   elevated: '#f97316', risk: '#ef4444', riskSoft: '#fef2f2', riskText: '#b91c1c',
 } as const;
 
-export const FONT = "font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-export const MONO = "font-family:'SF Mono',Menlo,Consolas,monospace";
+// Fuente en línea corta (respaldo seguro); la de marca va una vez en el <style> del encabezado con !important, que gana a
+// la de línea. Así el HTML pesa ~10 KB menos (Gmail recorta los correos de más de 102 KB). Los números monoespaciados
+// llevan !important en línea, que gana al del encabezado.
+export const FONT = "font-family:Arial,sans-serif";
+export const MONO = "font-family:Menlo,Consolas,monospace!important";
+export const BRAND_FONT = "'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
@@ -28,6 +32,15 @@ export const BHT_BAND_LABELS: Record<EmailLocale, readonly string[]> = {
   en: ['Extreme fear', 'Fear', 'Neutral', 'Greed', 'Extreme greed'],
 };
 export const bhtBandIndex = (v: number) => BHT_CUTS.filter((c) => v >= c).length;
+/** Color de texto legible sobre blanco para cada banda (el amarillo neutral se oscurece). */
+export const BHT_BAND_TEXT = ['#15803d', '#4d7c0f', '#a16207', '#c2410c', '#b91c1c'] as const;
+
+/** Mezcla un color #rrggbb con blanco (amount 0 = igual, 1 = blanco), para fondos y rangos suaves. */
+export function tint(hex: string, amount: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => Math.round(c + (255 - c) * amount));
+  return `#${ch.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+}
 export const bhtBand = (v: number, locale: EmailLocale) => {
   const i = bhtBandIndex(v);
   return { index: i, color: BHT_BAND_COLORS[i], label: BHT_BAND_LABELS[locale][i] };
@@ -89,7 +102,7 @@ export function emailLayout(i: LayoutInput): string {
   return `<!DOCTYPE html>
 <html lang="${i.locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light">
 <title>${esc(i.title)}</title>
-<style>@media (max-width:620px){.wrap{width:100%!important}.col{display:block!important;width:100%!important;padding:0 0 10px!important}.px{padding-left:18px!important;padding-right:18px!important}.hide-sm{display:none!important}}</style>
+<style>body,table,td,th,p,h1,h2,span,a,div{font-family:${BRAND_FONT}!important}@media (max-width:620px){.wrap{width:100%!important}.col{display:block!important;width:100%!important;padding:0 0 10px!important}.px{padding-left:18px!important;padding-right:18px!important}.hide-sm{display:none!important}}</style>
 </head>
 <body style="margin:0;padding:0;background:${EMAIL.bg}">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${EMAIL.bg}">${esc(i.preheader)}</div>
