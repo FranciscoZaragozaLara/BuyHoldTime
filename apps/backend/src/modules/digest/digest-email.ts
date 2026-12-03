@@ -76,6 +76,8 @@ const C = {
     bestBuyTitle: 'La compra más cercana al mínimo',
     bestBuyLead: (date: string, bht: string, band: string, id: string, gap: string, bottom: string) => `El ${date}, con el BHT en ${bht} (${band}), la escalera disparó la compra ${id} a solo ${gap} del mínimo del episodio (${bottom}).`,
     bestBuyIf: 'Si hubieras comprado ese día, hoy llevarías:',
+    exitIf: (id: string, date: string, bht: string, band: string) => `Y si hubieras vendido con la señal ${id} del ${date} (BHT ${bht}, ${band}), la venta más cercana al máximo del episodio, habrías logrado:`,
+    noExit: (route: string) => `${route}: su escalera aún no da señal de venta en este episodio; la posición seguiría abierta.`,
     bestSellTitle: 'La venta más cercana al máximo',
     bestSellLead: (date: string, bht: string, band: string, id: string, gap: string, peak: string) => `El ${date}, con el BHT en ${bht} (${band}), la escalera disparó la venta ${id} a solo ${gap} del máximo del episodio (${peak}).`,
     bestSellIfRebuy: (id: string, date: string) => `Si hubieras vendido ese día y recomprado con la siguiente señal (${id}, ${date}), hubieras ganado frente a quedarte invertido:`,
@@ -121,6 +123,8 @@ const C = {
     bestBuyTitle: 'The buy closest to the bottom',
     bestBuyLead: (date: string, bht: string, band: string, id: string, gap: string, bottom: string) => `On ${date}, with the BHT at ${bht} (${band}), the ladder fired buy ${id} just ${gap} from the episode's low (${bottom}).`,
     bestBuyIf: 'Had you bought that day, today you would be up:',
+    exitIf: (id: string, date: string, bht: string, band: string) => `And had you sold on signal ${id} on ${date} (BHT ${bht}, ${band}), the sell closest to the episode's peak, you would have made:`,
+    noExit: (route: string) => `${route}: its ladder has not fired a sell in this episode yet; the position would still be open.`,
     bestSellTitle: 'The sell closest to the peak',
     bestSellLead: (date: string, bht: string, band: string, id: string, gap: string, peak: string) => `On ${date}, with the BHT at ${bht} (${band}), the ladder fired sell ${id} just ${gap} from the episode's high (${peak}).`,
     bestSellIfRebuy: (id: string, date: string) => `Had you sold that day and bought back on the next signal (${id}, ${date}), you would have gained versus staying invested:`,
@@ -193,9 +197,24 @@ function bestBuyHtml(cases: BuyCase[], locale: EmailLocale): { html: string; tex
     const lead = c.bestBuyLead(fmtDay(k.date, locale, true), bht, k.bht != null ? bhtBand(k.bht, locale).label : '—', k.id, absPct(k.fromBottomPct, locale), fmtDay(k.bottomDate, locale));
     const rows = g.flatMap((x) => x.rows);
     const tiles = rows.map((r) => ({ label: symLabel(r.symbol), value: fmtPct(r.ret, locale, 1), color: changeColor(r.ret), note: `${fmtNum(r.price, locale, 2)} → ${fmtNum(r.today, locale, 2)}` }));
+    // Ciclo completo: vender en la señal más cercana al máximo del episodio siguiente (por ruta; agrupadas por señal).
+    const exits = mergeCases(g.flatMap((x) => (x.exit ? [x.exit] : [])));
+    const open = g.filter((x) => !x.exit);
+    const exitHtml = exits.map((eg) => {
+      const e = eg[0];
+      const er = eg.flatMap((x) => x.rows);
+      const ebht = e.bht != null ? fmtNum(e.bht, locale, 1) : '—';
+      const lead2 = c.exitIf(e.id, fmtDay(e.date, locale), ebht, e.bht != null ? bhtBand(e.bht, locale).label : '—');
+      return {
+        html: `<p style="margin:14px 0 6px;${FONT};font-size:14px;font-weight:700;color:${EMAIL.ink}">🎯 ${esc(lead2)}</p>${ui.stats(er.map((r) => ({ label: symLabel(r.symbol), value: fmtPct(r.ret, locale, 1), color: changeColor(r.ret), note: `${fmtNum(r.entry, locale, 2)} → ${fmtNum(r.exit, locale, 2)}` })))}`,
+        text: `${lead2} ${er.map((r) => `${symLabel(r.symbol)} ${fmtPct(r.ret, locale, 1)}`).join(' · ')}`,
+      };
+    });
+    const openNote = exits.length && open.length ? open.map((x) => c.noExit(c.route[x.route])) : [];
     return {
-      html: `${ui.p(lead, 'font-size:14px')}<p style="margin:0 0 6px;${FONT};font-size:14px;font-weight:700;color:${EMAIL.ink}">${esc(c.bestBuyIf)}</p>${ui.stats(tiles)}`,
-      text: [lead, `${c.bestBuyIf} ${rows.map((r) => `${symLabel(r.symbol)} ${fmtPct(r.ret, locale, 1)}`).join(' · ')}`],
+      html: `${ui.p(lead, 'font-size:14px')}<p style="margin:0 0 6px;${FONT};font-size:14px;font-weight:700;color:${EMAIL.ink}">${esc(c.bestBuyIf)}</p>${ui.stats(tiles)}`
+        + exitHtml.map((x) => x.html).join('') + openNote.map((n) => ui.small(n)).join(''),
+      text: [lead, `${c.bestBuyIf} ${rows.map((r) => `${symLabel(r.symbol)} ${fmtPct(r.ret, locale, 1)}`).join(' · ')}`, ...exitHtml.map((x) => x.text), ...openNote],
     };
   });
   return { html: blocks.map((b) => b.html).join(`<div style="height:12px"></div>`), text: blocks.flatMap((b) => b.text) };

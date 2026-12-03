@@ -129,7 +129,10 @@ export function recentEvents(events: LadderEvent[], from: string, inst: RouteIns
 }
 
 export type BuyCaseRow = { symbol: string; price: number; today: number; ret: number };
-export type BuyCase = { route: Route; date: string; id: string; bht: number | null; bottomDate: string; fromBottomPct: number; rows: BuyCaseRow[] };
+/** Ciclo completo: vender en la señal más cercana al máximo del episodio posterior a la compra (misma ruta). */
+export type BuyExit = { date: string; id: string; bht: number | null; rows: { symbol: string; entry: number; exit: number; ret: number }[] };
+export type BuyCase = { route: Route; date: string; id: string; bht: number | null; bottomDate: string; fromBottomPct: number; rows: BuyCaseRow[];
+  /** null: la escalera de la ruta aún no vende después de esta compra (la posición seguiría abierta). */ exit?: BuyExit | null };
 
 /** Del último episodio de compras de la ruta, la compra con precio más cercano al mínimo del episodio. */
 export function bestBuy(events: LadderEvent[], route: Route, inst: RouteInstruments, bhtAt: (d: string) => number | null): BuyCase | null {
@@ -207,4 +210,18 @@ export function bestSell(events: LadderEvent[], route: Route, inst: RouteInstrum
   });
   const refAt = closeOnOrAfter(ref, sellDate)!;
   return { route, date: sellDate, id: best.e.id, bht: bhtAt(sellDate), peakDate: peak.date, fromPeakPct: pct(refAt.close, peak.close), rebuy: rebuyEv ? { date: rebuyEv.date, id: rebuyEv.id } : null, until, rows };
+}
+
+/**
+ * Rendimiento de comprar en la compra más cercana al mínimo y vender en la venta más cercana al máximo del episodio
+ * siguiente (misma ruta). null si esa venta no es posterior a la compra (p. ej. la escalera del S&P 500 vendió por última
+ * vez en 2022 y compró en 2025: todavía no hay salida).
+ */
+export function roundTrip(buy: BuyCase, sell: SellCase | null | undefined, inst: RouteInstruments): BuyExit | null {
+  if (!sell || sell.route !== buy.route || sell.date <= buy.date) return null;
+  const rows = inst[buy.route].flatMap(({ symbol, series }) => {
+    const a = closeOnOrAfter(series, buy.date), b = closeOnOrAfter(series, sell.date);
+    return a && b && b.date > a.date ? [{ symbol, entry: a.close, exit: b.close, ret: pct(b.close, a.close) }] : [];
+  });
+  return rows.length ? { date: sell.date, id: sell.id, bht: sell.bht, rows } : null;
 }

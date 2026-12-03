@@ -1,4 +1,4 @@
-import { bestBuy, bestSell, changeSince, closeOnOrAfter, dropAfter, protectionSince, routeProtection, clusters, recentEvents, type LadderEvent, type RouteInstruments } from './digest-signals';
+import { bestBuy, bestSell, changeSince, closeOnOrAfter, dropAfter, protectionSince, roundTrip, routeProtection, clusters, recentEvents, type LadderEvent, type RouteInstruments } from './digest-signals';
 
 // Serie diaria sintética: sube a 120 (pico 1-mar), cae a 80 (fondo 1-may), recupera a 130 (hoy 30-jun).
 function series(scale = 1) {
@@ -153,5 +153,21 @@ describe('routeProtection: mismo episodio para la ruta', () => {
   });
   it('sin episodio en la referencia → sin protección para nadie', () => {
     expect(routeProtection([{ symbol: 'QQQ', series: pts([100, 102, 104]) }, { symbol: 'TQQQ', series: pts([100, 90, 80]) }], '2026-01-01')).toEqual([]);
+  });
+});
+
+describe('roundTrip: comprar cerca del mínimo y vender cerca del máximo', () => {
+  const buy = bestBuy(events, 'voo', inst, bht)!; // T2 del 2-may (fondo)
+  const sellCase = (date: string, route: 'voo' | 'qqq' = 'voo') => ({ route, date, id: 'V1', bht: 72, peakDate: date, fromPeakPct: 0, rebuy: null, until: date, rows: [] });
+  it('venta posterior a la compra: rendimiento compra → venta por instrumento de la ruta', () => {
+    const r = roundTrip(buy, sellCase('2026-06-20'), inst)!;
+    const a = closeOnOrAfter(inst.voo[0].series, '2026-05-02')!.close, b = closeOnOrAfter(inst.voo[0].series, '2026-06-20')!.close;
+    expect(r.id).toBe('V1');
+    expect(r.rows[0]).toEqual({ symbol: '^GSPC', entry: a, exit: b, ret: (b / a - 1) * 100 });
+  });
+  it('sin venta posterior (la última venta es anterior a la compra) o de otra ruta → null', () => {
+    expect(roundTrip(buy, sellCase('2026-03-05'), inst)).toBeNull();
+    expect(roundTrip(buy, sellCase('2026-06-20', 'qqq'), inst)).toBeNull();
+    expect(roundTrip(buy, null, inst)).toBeNull();
   });
 });

@@ -18,7 +18,7 @@ import {
   type DigestData, type DigestInstrument, type DigestStock, type PricePoint,
 } from './digest-data';
 import { digestEmail } from './digest-email';
-import { bestBuy, bestSell, changeSince, clusters, protectionSince, recentEvents, type BuyCase, type LadderEvent, type Route, type RouteInstruments, type SellCase } from './digest-signals';
+import { bestBuy, bestSell, changeSince, clusters, protectionSince, recentEvents, roundTrip, type BuyCase, type LadderEvent, type Route, type RouteInstruments, type SellCase } from './digest-signals';
 
 const INDICES: { symbol: string; name: string; source: 'bt' | 'hp' }[] = [
   { symbol: '^GSPC', name: 'S&P 500', source: 'bt' },
@@ -137,11 +137,13 @@ export class DigestService {
       bht30,
       best30: ext30 ? moment(ext30.low) : null,
       year: extYear ? { buy: moment(extYear.low), sell: sellMoment(extYear.high) } : null,
-      signals: {
-        recent: recentEvents(events, shiftDays(session, -29), inst, bhtAt),
-        buy: (['voo', 'qqq'] as Route[]).map((r) => bestBuy(events, r, inst, bhtAt)).filter((x): x is BuyCase => !!x),
-        sell: (['voo', 'qqq'] as Route[]).map((r) => bestSell(events, r, inst, bhtAt)).filter((x): x is SellCase => !!x),
-      },
+      signals: (() => {
+        const sell = (['voo', 'qqq'] as Route[]).map((r) => bestSell(events, r, inst, bhtAt)).filter((x): x is SellCase => !!x);
+        // Ciclo completo: la compra más cercana al mínimo y, si ya ocurrió después, la venta más cercana al máximo.
+        const buy = (['voo', 'qqq'] as Route[]).map((r) => bestBuy(events, r, inst, bhtAt)).filter((x): x is BuyCase => !!x)
+          .map((b) => ({ ...b, exit: roundTrip(b, sell.find((s) => s.route === b.route), inst) }));
+        return { recent: recentEvents(events, shiftDays(session, -29), inst, bhtAt), buy, sell };
+      })(),
       bht: {
         value: Number(live?.value ?? hist[hist.length - 1]?.value ?? 0),
         prev: valueOnOrBefore(hist, shiftDays(spxDate, -1)),

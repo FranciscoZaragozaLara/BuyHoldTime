@@ -28,7 +28,8 @@ const data: DigestData = {
     recent: [{ date: '2026-11-09', id: 'V5', kind: 'sell', route: 'qqq', bht: 68, outcomes: [{ symbol: 'QQQ', pct: 10.4, now: -1.9, lowDate: '2026-11-20' }, { symbol: 'TQQQ', pct: 29.5, now: -9.2, lowDate: '2026-11-20' }] }],
     buy: [
       { route: 'voo', date: '2025-04-04', id: 'T0', bht: 34, bottomDate: '2025-04-08', fromBottomPct: 1.8, rows: [{ symbol: '^GSPC', price: 5074, today: 7401, ret: 45.9 }] },
-      { route: 'qqq', date: '2025-04-04', id: 'T0', bht: 34, bottomDate: '2025-04-08', fromBottomPct: 2.1, rows: [{ symbol: 'QQQ', price: 420, today: 666, ret: 58.6 }, { symbol: 'TQQQ', price: 36, today: 52, ret: 44 }] },
+      { route: 'qqq', date: '2025-04-04', id: 'T0', bht: 34, bottomDate: '2025-04-08', fromBottomPct: 2.1, rows: [{ symbol: 'QQQ', price: 420, today: 666, ret: 58.6 }, { symbol: 'TQQQ', price: 36, today: 52, ret: 44 }],
+        exit: { date: '2026-10-28', id: 'V1', bht: 70.3, rows: [{ symbol: 'QQQ', entry: 419.73, exit: 725.61, ret: 72.9 }, { symbol: 'TQQQ', entry: 20.32, exit: 72.36, ret: 256.1 }] } },
     ],
     sell: [{ route: 'qqq', date: '2026-10-28', id: 'V1', bht: 72, peakDate: '2026-10-24', fromPeakPct: -0.6, rebuy: null, until: '2026-12-02',
       rows: [{ symbol: 'QQQ', price: 725.6, peak: 730, trough: 650, holdDD: -11, sellDD: -0.6, gain: 8.9 }] }],
@@ -61,6 +62,9 @@ describe('digestEmail', () => {
     // Compras del mismo día y tranche en las dos rutas: una sola frase con los tres instrumentos
     expect(m.text.match(/la escalera disparó la compra T0/g)).toHaveLength(1);
     expect(m.text).toContain('S&P 500 +45.9% · QQQ +58.6% · TQQQ +44.0%');
+    // Ciclo completo: comprar en T0 y vender en la V más cercana al máximo (solo la ruta que ya vendió)
+    expect(m.text).toContain('Y si hubieras vendido con la señal V1 del 28 oct 2026 (BHT 70.3, Codicia extrema), la venta más cercana al máximo del episodio, habrías logrado: QQQ +72.9% · TQQQ +256.1%');
+    expect(m.text).toContain('S&P 500: su escalera aún no da señal de venta en este episodio; la posición seguiría abierta.');
     expect(m.text).toContain('a solo 0.6% del máximo del episodio');
     expect(m.text).toContain('QQQ de -11.0% a -0.6%');
     expect(m.text).toContain('hoy llevarías esta ventaja');
