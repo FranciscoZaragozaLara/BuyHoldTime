@@ -7,7 +7,7 @@
 import * as nodemailer from 'nodemailer';
 
 type Env = Record<string, string | undefined>;
-export type MailMessage = { to: string; subject: string; text: string; html?: string };
+export type MailMessage = { to: string; subject: string; text: string; html?: string; headers?: Record<string, string> };
 export interface Mailer { from: string; send(msg: MailMessage): Promise<void> }
 
 export function mailerFromEnv(env: Env = process.env, createTransport = nodemailer.createTransport): Mailer | null {
@@ -23,7 +23,7 @@ export function mailerFromEnv(env: Env = process.env, createTransport = nodemail
     from,
     async send(msg) {
       try {
-        await transport.sendMail({ from, to: msg.to, subject: msg.subject, text: msg.text, ...(msg.html ? { html: msg.html } : {}), ...(replyTo ? { replyTo } : {}) });
+        await transport.sendMail({ from, to: msg.to, subject: msg.subject, text: msg.text, ...(msg.html ? { html: msg.html } : {}), ...(replyTo ? { replyTo } : {}), ...(msg.headers ? { headers: msg.headers } : {}) });
       } catch (e: any) {
         throw new Error(`Correo no enviado (${e?.code ?? e?.responseCode ?? 'error'})`);
       }

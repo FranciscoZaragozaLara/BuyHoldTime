@@ -108,6 +108,11 @@ services:
       MAIL_SMTP_PASS: ${MAIL_SMTP_PASS:-}
       MAIL_FROM: ${MAIL_FROM:-}
       MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}
+      # Resumen diario por correo (src/modules/digest): cron mar–sáb 07:00 ET, baja con un clic.
+      DAILY_DIGEST_CRON: ${DAILY_DIGEST_CRON:-on}
+      DAILY_DIGEST_AUDIENCE: ${DAILY_DIGEST_AUDIENCE:-optin}
+      MAIL_UNSUBSCRIBE_SECRET: ${MAIL_UNSUBSCRIBE_SECRET:-}
+      PUBLIC_API_URL: https://${DOMAIN}/backend
       ALERT_IGNORE_SOURCES: ${ALERT_IGNORE_SOURCES:-}
       # Aviso informativo «cerca de T1» por los mismos canales (off para apagarlo).
       SIGNAL_ALERTS: ${SIGNAL_ALERTS:-on}

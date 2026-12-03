@@ -16,6 +16,7 @@ import { BacktestingModule } from './modules/backtesting/backtesting.module';
 import { MarketDataModule } from './modules/market-data/market-data.module';
 import { ExperimentalModule } from './modules/experimental/experimental.module';
 import { OpsModule } from './modules/ops/ops.module';
+import { DigestModule } from './modules/digest/digest.module';
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { OpsModule } from './modules/ops/ops.module';
     MarketDataModule,
     ExperimentalModule,
     OpsModule,
+    DigestModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],

@@ -1,25 +1,20 @@
 // Correo de bienvenida tras el cuestionario de alta: mensaje sobre invertir con paciencia y disciplina, casos reales,
 // el poder del interés compuesto (ilustrativo) y la copia de los términos aceptados. Función pura (onboarding.spec.ts).
-// HTML con tablas y estilos en línea para que se vea igual en Gmail, Outlook y Apple Mail.
+// Diseño: sistema común de todos los correos (mail/email-theme.ts, docs/email-design.md).
 import { CLAUSES, type Locale } from './onboarding';
+import { EMAIL, FONT, emailLayout, esc, ui } from '../mail/email-theme';
 
 export type WelcomeEmailInput = {
   name: string; locale: Locale; acceptedAt: Date; version: string; acceptedClauses: string[];
   termsUrl: string; siteUrl: string; ucits: boolean;
 };
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 /** Ejemplo ilustrativo de interés compuesto: 10,000 USD al 10% anual. */
 export const COMPOUND_RATE = 0.10;
 export const COMPOUND_START = 10_000;
 export const compoundAt = (years: number) => Math.round(COMPOUND_START * (1 + COMPOUND_RATE) ** years);
 const COMPOUND_YEARS = [10, 20, 30] as const;
-
-const C = {
-  navy: '#0b1220', ink: '#0f172a', text: '#334155', muted: '#64748b', line: '#e2e8f0', bg: '#eef2f7',
-  teal: '#0d9488', tealSoft: '#ccfbf1', tealText: '#115e59', amber: '#f59e0b', amberSoft: '#fef3c7', amberText: '#92400e',
-};
 
 const COPY = {
   es: {
@@ -124,91 +119,55 @@ export function welcomeEmail(i: WelcomeEmailInput): { subject: string; text: str
     c.closing, c.team, '', c.footer,
   ].join('\n');
 
-  // ---------- HTML ----------
-  const font = "font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-  const h2 = (t: string) => `<h2 style="margin:0 0 12px;${font};font-size:18px;line-height:1.3;color:${C.ink}">${esc(t)}</h2>`;
-  const p = (t: string, extra = '') => `<p style="margin:0 0 14px;${font};font-size:15px;line-height:1.65;color:${C.text};${extra}">${esc(t)}</p>`;
-  const section = (inner: string, pad = '28px 32px 8px') => `<tr><td style="padding:${pad}">${inner}</td></tr>`;
-
+  // ---------- HTML (sistema de diseño común: mail/email-theme.ts) ----------
   const bars = growth.map((g) => {
     const pct = Math.max(8, Math.round((g.v / max) * 100));
     return `<tr>
-<td width="72" style="padding:6px 10px 6px 0;${font};font-size:13px;color:${C.muted};white-space:nowrap">${esc(c.timeYears(g.y))}</td>
+<td width="72" style="padding:6px 10px 6px 0;${FONT};font-size:13px;color:${EMAIL.muted};white-space:nowrap">${esc(c.timeYears(g.y))}</td>
 <td style="padding:6px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-<td width="${pct}%" style="background:${C.teal};height:22px;border-radius:6px;font-size:0;line-height:0">&nbsp;</td><td style="font-size:0">&nbsp;</td></tr></table></td>
-<td width="96" align="right" style="padding:6px 0 6px 10px;${font};font-size:14px;font-weight:700;color:${C.ink};white-space:nowrap">${esc(usd(g.v, c.dateLocale))}</td>
+<td width="${pct}%" style="background:${EMAIL.accentDark};height:22px;border-radius:6px;font-size:0;line-height:0">&nbsp;</td><td style="font-size:0">&nbsp;</td></tr></table></td>
+<td width="96" align="right" style="padding:6px 0 6px 10px;${FONT};font-size:14px;font-weight:700;color:${EMAIL.ink};white-space:nowrap">${esc(usd(g.v, c.dateLocale))}</td>
 </tr>`;
   }).join('');
 
-  const stories = c.stories.map((s) => `<tr><td style="padding:0 0 12px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-left:4px solid ${C.amber};background:#fffbeb;border-radius:0 10px 10px 0"><tr><td style="padding:14px 16px">
-<p style="margin:0 0 4px;${font};font-size:15px;font-weight:700;color:${C.ink}">${esc(s.who)}</p>
-<p style="margin:0;${font};font-size:14px;line-height:1.6;color:${C.text}">${esc(s.what)}</p>
-</td></tr></table></td></tr>`).join('');
+  const stories = c.stories.map((s) => `<tr><td style="padding:0 0 12px">${ui.card(
+    `<p style="margin:0 0 4px;${FONT};font-size:15px;font-weight:700;color:${EMAIL.ink}">${esc(s.who)}</p>
+<p style="margin:0;${FONT};font-size:14px;line-height:1.6;color:${EMAIL.text}">${esc(s.what)}</p>`,
+    { bg: '#fffbeb', border: '#fde68a', accentLeft: EMAIL.caution, pad: '14px 16px' },
+  )}</td></tr>`).join('');
 
-  const principles = c.principles.map((pr) => `<td class="col" width="33%" valign="top" style="padding:0 6px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid ${C.line};border-radius:12px"><tr><td style="padding:16px 14px">
-<div style="font-size:26px;line-height:1;margin-bottom:8px">${pr.icon}</div>
-<p style="margin:0 0 6px;${font};font-size:15px;font-weight:700;color:${C.ink}">${esc(pr.title)}</p>
-<p style="margin:0;${font};font-size:13px;line-height:1.55;color:${C.text}">${esc(pr.body)}</p>
-</td></tr></table></td>`).join('');
+  const principles = c.principles.map((pr) => `<td class="col" width="33%" valign="top" style="padding:0 6px">${ui.card(
+    `<div style="font-size:26px;line-height:1;margin-bottom:8px">${pr.icon}</div>
+<p style="margin:0 0 6px;${FONT};font-size:15px;font-weight:700;color:${EMAIL.ink}">${esc(pr.title)}</p>
+<p style="margin:0;${FONT};font-size:13px;line-height:1.55;color:${EMAIL.text}">${esc(pr.body)}</p>`,
+    { pad: '16px 14px' },
+  )}</td>`).join('');
 
-  const html = `<!DOCTYPE html>
-<html lang="${i.locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light">
-<title>${esc(c.subject)}</title>
-<style>@media (max-width:620px){.wrap{width:100%!important}.col{display:block!important;width:100%!important;padding:0 0 10px!important}.px{padding-left:20px!important;padding-right:20px!important}}</style>
-</head>
-<body style="margin:0;padding:0;background:${C.bg}">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${C.bg}">${esc(c.preheader)}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.bg}"><tr><td align="center" style="padding:24px 12px">
-<table role="presentation" class="wrap" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:600px;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(15,23,42,.08)">
+  const accepted = clauses.map((t) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 8px"><tr>
+<td width="20" valign="top" style="${FONT};font-size:13px;color:${EMAIL.accentDark};font-weight:700">✓</td>
+<td style="${FONT};font-size:12.5px;line-height:1.55;color:${EMAIL.text}">${esc(t)}</td></tr></table>`).join('');
 
-<tr><td style="background:${C.navy};background-image:linear-gradient(135deg,${C.navy} 0%,#134e4a 100%);padding:28px 32px" class="px">
-<p style="margin:0;${font};font-size:24px;font-weight:800;letter-spacing:-.3px;color:#ffffff">BuyHold<span style="color:#2dd4bf">Time</span></p>
-<p style="margin:6px 0 0;${font};font-size:13px;color:#99f6e4">${esc(c.tagline)}</p>
-</td></tr>
+  const body = [
+    ui.section(`${ui.h1(c.hello(i.name))}${ui.p(c.intro, 'font-size:16px')}`, '32px 32px 4px'),
+    ui.section(ui.card(`${ui.h2(c.timeTitle, '⏳')}${ui.p(c.timeBody, 'font-size:14px')}
+<p style="margin:0 0 8px;${FONT};font-size:13px;color:${EMAIL.muted}">${esc(usd(COMPOUND_START, c.dateLocale))} →</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${bars}</table>${ui.small(c.timeNote)}`, { bg: EMAIL.accentSoft, border: EMAIL.accentLine, pad: '22px 22px 16px' })),
+    ui.section(`${ui.h2(c.storiesTitle, '🌟')}<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${stories}</table>${ui.p(c.storiesNote, `font-style:italic;color:${EMAIL.accentText}`)}`),
+    ui.section(`${ui.h2(c.principlesTitle, '🧭')}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 -6px"><tr>${principles}</tr></table>`),
+    ui.section(ui.card(`<p style="margin:0;${FONT};font-size:13px;line-height:1.6;color:${EMAIL.cautionText}">⚖️ ${esc(c.responsible)}</p>`, { bg: EMAIL.cautionSoft, border: EMAIL.cautionSoft, pad: '14px 16px' }), '20px 32px 4px'),
+    i.ucits ? ui.section(ui.card(`<p style="margin:0 0 6px;${FONT};font-size:15px;font-weight:700;color:${EMAIL.accentText}">🌍 ${esc(c.ucitsTitle)}</p>
+<p style="margin:0;${FONT};font-size:13px;line-height:1.6;color:${EMAIL.text}">${esc(c.ucits)}</p>`, { bg: '#ffffff', border: EMAIL.accentLine, pad: '16px 18px' }), '16px 32px 4px') : '',
+    ui.section(`${ui.h2(c.teamTitle, '🤝')}${ui.p(c.teamBody)}${ui.button(c.cta, home)}`, '24px 32px 8px'),
+    ui.section(ui.card(`<p style="margin:0 0 4px;${FONT};font-size:14px;font-weight:700;color:${EMAIL.ink}">✅ ${esc(c.acceptedTitle)}</p>
+<p style="margin:0 0 12px;${FONT};font-size:12px;color:${EMAIL.muted}">${esc(c.acceptedMeta(date, i.version))}</p>${accepted}
+<p style="margin:8px 0 0;${FONT};font-size:13px"><a href="${esc(i.termsUrl)}" style="color:${EMAIL.accentDark};font-weight:600">${esc(c.fullTerms)}</a></p>`), '16px 32px 8px'),
+    ui.section(`${ui.p(c.closing, 'margin-bottom:4px')}<p style="margin:0;${FONT};font-size:15px;font-weight:700;color:${EMAIL.ink}">${esc(c.team)}</p>`, '20px 32px 28px'),
+  ].join('\n');
 
-${section(`<h1 style="margin:0 0 12px;${font};font-size:26px;line-height:1.25;color:${C.ink}">${esc(c.hello(i.name))}</h1>${p(c.intro, 'font-size:16px')}`, '32px 32px 4px')}
-
-${section(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f0fdfa;border:1px solid ${C.tealSoft};border-radius:14px"><tr><td style="padding:22px 22px 16px">
-${h2(c.timeTitle)}${p(c.timeBody, 'font-size:14px')}
-<p style="margin:0 0 8px;${font};font-size:13px;color:${C.muted}">${esc(usd(COMPOUND_START, c.dateLocale))} →</p>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${bars}</table>
-<p style="margin:12px 0 0;${font};font-size:11px;line-height:1.5;color:${C.muted}">${esc(c.timeNote)}</p>
-</td></tr></table>`)}
-
-${section(`${h2(c.storiesTitle)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${stories}</table>${p(c.storiesNote, `font-style:italic;color:${C.tealText}`)}`)}
-
-${section(`${h2(c.principlesTitle)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 -6px"><tr>${principles}</tr></table>`)}
-
-${section(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.amberSoft};border-radius:12px"><tr><td style="padding:14px 16px;${font};font-size:13px;line-height:1.6;color:${C.amberText}">⚖️ ${esc(c.responsible)}</td></tr></table>`, '20px 32px 4px')}
-
-${i.ucits ? section(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ${C.tealSoft};border-radius:12px"><tr><td style="padding:16px 18px">
-<p style="margin:0 0 6px;${font};font-size:15px;font-weight:700;color:${C.tealText}">🌍 ${esc(c.ucitsTitle)}</p>
-<p style="margin:0;${font};font-size:13px;line-height:1.6;color:${C.text}">${esc(c.ucits)}</p></td></tr></table>`, '16px 32px 4px') : ''}
-
-${section(`${h2(c.teamTitle)}${p(c.teamBody)}
-<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 10px"><tr><td style="background:${C.teal};border-radius:10px">
-<a href="${esc(home)}" style="display:inline-block;padding:13px 26px;${font};font-size:15px;font-weight:700;color:#ffffff;text-decoration:none">${esc(c.cta)} →</a>
-</td></tr></table>`, '24px 32px 8px')}
-
-${section(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid ${C.line};border-radius:12px"><tr><td style="padding:18px 20px">
-<p style="margin:0 0 4px;${font};font-size:14px;font-weight:700;color:${C.ink}">✅ ${esc(c.acceptedTitle)}</p>
-<p style="margin:0 0 12px;${font};font-size:12px;color:${C.muted}">${esc(c.acceptedMeta(date, i.version))}</p>
-${clauses.map((t) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 8px"><tr>
-<td width="20" valign="top" style="${font};font-size:13px;color:${C.teal};font-weight:700">✓</td>
-<td style="${font};font-size:12.5px;line-height:1.55;color:${C.text}">${esc(t)}</td></tr></table>`).join('')}
-<p style="margin:8px 0 0;${font};font-size:13px"><a href="${esc(i.termsUrl)}" style="color:${C.teal};font-weight:600">${esc(c.fullTerms)}</a></p>
-</td></tr></table>`, '16px 32px 8px')}
-
-${section(`${p(c.closing, 'margin-bottom:4px')}<p style="margin:0;${font};font-size:15px;font-weight:700;color:${C.ink}">${esc(c.team)}</p>`, '20px 32px 28px')}
-
-<tr><td style="background:#f8fafc;border-top:1px solid ${C.line};padding:18px 32px" class="px">
-<p style="margin:0 0 6px;${font};font-size:11px;line-height:1.55;color:#94a3b8">${esc(c.footer)}</p>
-<p style="margin:0;${font};font-size:11px"><a href="${esc(home)}" style="color:${C.muted}">${esc(i.siteUrl.replace(/^https?:\/\//, ''))}</a></p>
-</td></tr>
-
-</table></td></tr></table>
-</body></html>`;
+  const html = emailLayout({
+    locale: i.locale, title: c.subject, preheader: c.preheader, tagline: c.tagline,
+    body, footerText: c.footer, siteUrl: i.siteUrl, homeUrl: home,
+  });
   return { subject: c.subject, text, html };
 }
+

@@ -26,6 +26,8 @@ Plan y estado actual: **`docs/plan/HANDOFF.md`** (léelo antes de empezar una ta
   Reglas en `docs/eps-quarterly-calculation-rules.md`; helpers puros y testeados en `prisma/edgar-duration.ts`
   (conceptos por empresa: net income, EPS, ingresos; Q4 = anual − (Q1+Q2+Q3)).
 - Otros crons (market-sync): L-V 22:05 ET `daily_update.py`, 22:35 ET breadth.
+- Resumen diario por correo (`src/modules/digest`): mar–sáb 07:00 ET, sesión anterior, solo usuarios con la casilla de alertas (`DAILY_DIGEST_CRON=off` lo apaga). Vista previa/prueba: `GET /mail/digest/preview`, `POST /mail/digest/test` (x-api-key).
+- **Correos**: todos con el sistema común `src/modules/mail/email-theme.ts` y los principios de `docs/email-design.md`.
 - `snapshots` y `stocks` los llena la app **GuruFocus Scrapper** (repo hermano, misma BD).
 - `sector_terminal_pe` se llena con `prisma/seed-sector-terminal-pe.ts`.
 - CAPE Shiller diario: tabla `bt_shiller_daily` (la sirve `/api/backtesting/shiller-daily`). `cape` = **CAPE registrado** (S&P 500 ÷ E10 del último mes publicado por Shiller ese día, con el valor de su primera publicación: `BackTesting/reference/e10_first_release.csv`, sin revisiones posteriores; historia: M−1 publicado el día 3 de M; en vivo: fecha observada al descargar, `BackTesting/data/shiller_publications.csv`), congelado en la BD para días cerrados desde `SHILLER_LIVE_SINCE`. `cape_adjusted` = ajustado, solo informativo. El termómetro lee `cape`/`mean3y` de la tabla. El CSV de BackTesting (`SHILLER_DATA_DIR`, por defecto `BackTesting/data/`; Docker `/data`) es solo intercambio: carga con `prisma/sync-shiller-daily.ts`.

@@ -167,6 +167,7 @@ model User {
   marketingOptIn    Boolean   @default(false) @map("marketing_opt_in")
   onboardedAt       DateTime? @map("onboarded_at")
   welcomeEmailAt    DateTime? @map("welcome_email_at")
+  lastDigestDate    DateTime? @map("last_digest_date") @db.Date // sesión del último resumen diario enviado
   termsAcceptances  TermsAcceptance[]
 
   @@map("users")
