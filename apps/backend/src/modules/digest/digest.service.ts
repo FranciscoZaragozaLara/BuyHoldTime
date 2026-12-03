@@ -14,11 +14,11 @@ import { mailerFromEnv, type Mailer } from '../mail/mailer';
 import { unsubscribeHeaders, unsubscribeSecret, unsubscribeUrl } from '../mail/unsubscribe';
 import type { EmailLocale } from '../mail/email-theme';
 import {
-  bhtExtremes, monthBefore, monthlyBht, parseCap, perfFromSeries, topByCap, topGainers, valueOnOrBefore, type BhtMoment,
+  bhtExtremes, monthBefore, monthlyBht, parseCap, perfFromSeries, topByCap, topGainers, valueOnOrBefore, type BhtMoment, type SellMoment,
   type DigestData, type DigestInstrument, type DigestStock, type PricePoint,
 } from './digest-data';
 import { digestEmail } from './digest-email';
-import { bestBuy, bestSell, changeSince, clusters, recentEvents, type BuyCase, type LadderEvent, type Route, type RouteInstruments, type SellCase } from './digest-signals';
+import { bestBuy, bestSell, changeSince, clusters, protectionSince, recentEvents, type BuyCase, type LadderEvent, type Route, type RouteInstruments, type SellCase } from './digest-signals';
 
 const INDICES: { symbol: string; name: string; source: 'bt' | 'hp' }[] = [
   { symbol: '^GSPC', name: 'S&P 500', source: 'bt' },
@@ -124,6 +124,11 @@ export class DigestService {
     const bht30 = hist.filter((r) => r.date > from30);
     const bhtMonthly = monthlyBht(hist, 12);
     const moment = (p: { date: string; value: number }): BhtMoment => ({ ...p, since: changeSince(inst, p.date) });
+    // Venta: protección contra el mínimo del siguiente episodio de caída; sin caída posterior no se muestra (aún no ocurre).
+    const sellMoment = (p: { date: string; value: number }): SellMoment | null => {
+      const protection = protectionSince(inst, p.date);
+      return protection.length ? { ...p, protection } : null;
+    };
     const ext30 = bhtExtremes(bht30);
     const extYear = bhtMonthly.length ? bhtExtremes(hist, `${bhtMonthly[0].month}-01`) : null;
 
@@ -131,7 +136,7 @@ export class DigestService {
       date: session,
       bht30,
       best30: ext30 ? moment(ext30.low) : null,
-      year: extYear ? { buy: moment(extYear.low), sell: moment(extYear.high) } : null,
+      year: extYear ? { buy: moment(extYear.low), sell: sellMoment(extYear.high) } : null,
       signals: {
         recent: recentEvents(events, shiftDays(session, -29), inst, bhtAt),
         buy: (['voo', 'qqq'] as Route[]).map((r) => bestBuy(events, r, inst, bhtAt)).filter((x): x is BuyCase => !!x),

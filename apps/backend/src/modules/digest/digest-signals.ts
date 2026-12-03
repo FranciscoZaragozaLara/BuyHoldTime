@@ -45,22 +45,87 @@ export function changeSince(inst: RouteInstruments, date: string): EventOutcome[
     return at && now && now.date > at.date ? [{ symbol, pct: pct(now.close, at.close) }] : [];
   });
 }
-export type RecentEvent = LadderEvent & { bht: number | null; outcomes: EventOutcome[] };
+/**
+ * Protección de vender el día `date`: caída desde el precio de venta hasta el mínimo del siguiente EPISODIO de caída
+ * cuyo mínimo quede debajo del precio de venta.
+ * Episodio = caída de al menos `minDd` (5%: un retroceso de mercado) desde el máximo acumulado después de la venta;
+ * termina cuando el precio supera ese máximo. Así un vaivén de un día no corta el episodio (antes, la venta V5 del
+ * 9-nov-2026 se cortaba el 11-nov con −0.7% y no llegaba al mínimo del 20-nov, −10.4%). Se busca hasta `until`
+ * (la siguiente compra de la escalera: ahí se vuelve a entrar) o hoy; un episodio en curso cuenta con su mínimo hasta hoy.
+ * null si ningún episodio quedó debajo del precio de venta: no hubo protección (todavía no ocurre).
+ */
+export function dropAfter(series: PricePoint[], date: string, until?: string, minDd = 0.05): { pct: number; lowDate: string; now: number; end: string | null } | null {
+  const at = closeOnOrAfter(series, date), now = last(series);
+  if (!at || !now) return null;
+  let peak = at.close;
+  let low: PricePoint | null = null;
+  let end: string | null = null; // primer cierre que supera el máximo del episodio (excluido); null = sigue o hasta `until`
+  const protects = () => !!low && low.close <= peak * (1 - minDd) && low.close < at.close;
+  for (const p of series) {
+    if (p.date <= at.date) continue;
+    if (until && p.date > until) break;
+    if (p.close > peak) {
+      if (protects()) { end = p.date; break; } // episodio cerrado con mínimo debajo del precio de venta: es el más próximo
+      peak = p.close; low = null; // nuevo máximo: empieza otro episodio
+      continue;
+    }
+    if (!low || p.close < low.close) low = p;
+  }
+  if (!protects()) return null;
+  return { pct: -pct(low!.close, at.close), lowDate: low!.date, now: pct(now.close, at.close), end };
+}
 
 /**
- * Eventos desde `from` y su resultado hasta hoy por instrumento de su ruta. Solo se informan resultados positivos:
- * compra → subida desde la señal; venta → caída evitada (el precio está debajo del de la venta).
+ * Protección de vender en `date` para los instrumentos de una ruta, en el MISMO episodio: lo define el primero (S&P 500 o
+ * QQQ) y los demás (TQQQ) se miden dentro de esa ventana. Si no, TQQQ —que por el apalancamiento tarda más en recuperar
+ * máximos— podía caer en otro episodio (15-may-2026: QQQ al mínimo de julio y TQQQ al de noviembre).
  */
+export function routeProtection(list: { symbol: string; series: PricePoint[] }[], date: string, until?: string): RecentOutcome[] {
+  const ref = list[0];
+  const ep = ref ? dropAfter(ref.series, date, until) : null;
+  if (!ep) return [];
+  return list.flatMap(({ symbol, series }) => {
+    const at = closeOnOrAfter(series, date), now = last(series);
+    if (!at || !now) return [];
+    const w = series.filter((p) => p.date > at.date && (!ep.end || p.date < ep.end) && (!until || p.date <= until));
+    const low = minOf(w);
+    return low && low.close < at.close ? [{ symbol, pct: -pct(low.close, at.close), now: pct(now.close, at.close), lowDate: low.date }] : [];
+  });
+}
+
+/** Protección de vender en `date` para cada instrumento (S&P 500, QQQ, TQQQ); solo los que sí cayeron después. */
+export function protectionSince(inst: RouteInstruments, date: string): RecentOutcome[] {
+  return [...routeProtection(inst.voo, date), ...routeProtection(inst.qqq, date)];
+}
+
+/**
+ * Resultado de una señal reciente por instrumento.
+ *  - compra: `pct` = subida desde la señal hasta hoy.
+ *  - venta: `pct` = caída evitada hasta el MÍNIMO posterior (peor cierre después de vender, hasta la siguiente compra de
+ *    la ruta —cuando se vuelve a entrar— o hasta hoy), en `lowDate`. Medir solo contra hoy subestimaba la venta si el
+ *    precio ya rebotó (V5 del 9-nov-2026: QQQ −1.9% a hoy, pero −10.4% al mínimo del 20-nov).
+ *  - `now` = variación de hoy frente al precio de la señal (con signo).
+ */
+export type RecentOutcome = { symbol: string; pct: number; now: number; lowDate?: string };
+export type RecentEvent = LadderEvent & { bht: number | null; outcomes: RecentOutcome[] };
+
+/** Eventos desde `from` y su resultado por instrumento de su ruta; solo se informan resultados positivos. */
 export function recentEvents(events: LadderEvent[], from: string, inst: RouteInstruments, bhtAt: (d: string) => number | null): RecentEvent[] {
-  return events.filter((e) => e.date >= from).sort((a, b) => a.date.localeCompare(b.date)).map((e) => ({
-    ...e, bht: bhtAt(e.date),
-    outcomes: inst[e.route].flatMap(({ symbol, series }) => {
-      const at = closeOnOrAfter(series, e.date), now = last(series);
-      if (!at || !now || now.date <= at.date) return [];
-      const r = e.kind === 'buy' ? pct(now.close, at.close) : -pct(now.close, at.close);
-      return r > 0 ? [{ symbol, pct: r }] : [];
-    }),
-  }));
+  return events.filter((e) => e.date >= from).sort((a, b) => a.date.localeCompare(b.date)).map((e) => {
+    const rebuy = e.kind === 'sell'
+      ? events.filter((x) => x.kind === 'buy' && x.route === e.route && x.date > e.date).sort((a, b) => a.date.localeCompare(b.date))[0]?.date
+      : undefined;
+    if (e.kind === 'sell') return { ...e, bht: bhtAt(e.date), outcomes: routeProtection(inst[e.route], e.date, rebuy) };
+    return {
+      ...e, bht: bhtAt(e.date),
+      outcomes: inst[e.route].flatMap(({ symbol, series }) => {
+        const at = closeOnOrAfter(series, e.date), now = last(series);
+        if (!at || !now || now.date <= at.date) return [];
+        const nowPct = pct(now.close, at.close);
+        return e.kind === 'buy' && nowPct > 0 ? [{ symbol, pct: nowPct, now: nowPct }] : [];
+      }),
+    };
+  });
 }
 
 export type BuyCaseRow = { symbol: string; price: number; today: number; ret: number };

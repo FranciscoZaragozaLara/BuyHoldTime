@@ -4,7 +4,7 @@ import {
   BHT_BAND_COLORS, BHT_BAND_LABELS, BHT_BAND_TEXT, BHT_CUTS, EMAIL, FONT, MONO, bhtBand, bhtBandIndex, changeArrow, changeColor, emailLayout, esc,
   fmtNum, fmtPct, tint, ui, type EmailLocale,
 } from '../mail/email-theme';
-import type { BhtMoment, DigestData, DigestStock, DigestInstrument, DigestPart, MonthRange } from './digest-data';
+import type { BhtMoment, SellMoment, DigestData, DigestStock, DigestInstrument, DigestPart, MonthRange } from './digest-data';
 import type { BuyCase, RecentEvent, SellCase } from './digest-signals';
 
 export type DigestRecipient = { name: string; ucits: boolean };
@@ -50,7 +50,7 @@ const C = {
     bonuses: (hy: number, liq: number, oil: number) => `Ajustes: crédito HY ${sign(hy)} · liquidez ${sign(liq)} · petróleo ${sign(oil)}`,
     chartTitle: 'Evolución del BHT en el último año', chartNote: 'Cada barra va del BHT mínimo al máximo del mes; la línea marca el cierre (número de arriba). El último mes puede estar en curso.',
     legendRange: 'rango del mes (mín–máx)', legendClose: 'cierre', legendBuy: 'mejor compra', legendSell: 'mejor venta',
-    best30: 'Mejor día para comprar según el BHT (30 días)', yearBuy: 'Mejor momento de compra según el BHT', yearSell: 'Mejor momento de venta según el BHT', since: 'desde entonces:',
+    best30: 'Mejor día para comprar según el BHT (30 días)', yearBuy: 'Mejor momento de compra según el BHT', yearSell: 'Mejor momento de venta según el BHT', since: 'desde entonces:', sellProtect: 'vender ahí te habría protegido de una caída de:', lowAt2: 'mínimo',
     months: ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'],
     ctaTitle: '¿Qué conviene hacer con este BHT?',
     ctaBody: (v: string, band: string) => `Con el termómetro en ${v} (${band}), entra al portal para consultar la Estrategia del momento: qué sugiere esta banda, las escaleras de compra y venta y cómo se han comportado los instrumentos en situaciones parecidas.`,
@@ -70,7 +70,7 @@ const C = {
     noEvents: 'Sin señales de compra ni de venta en los últimos 30 días: la escalera sigue en espera.',
     route: { voo: 'S&P 500', qqq: 'Nasdaq-100' } as Record<string, string>,
     evBuy: 'Compra', evSell: 'Venta',
-    sinceBuy: 'Desde la señal:', sinceSell: 'Vender evitó una caída de:',
+    sinceBuy: 'Desde la señal:', sinceSell: 'Vender evitó una caída de hasta:', lowAt: 'mínimo', nowVsSell: 'Hoy, frente al precio de venta:',
     pending: 'Aún sin resultado positivo: la señal sigue en curso.',
     bestTitle: 'Las señales del BHT en el último episodio',
     bestBuyTitle: 'La compra más cercana al mínimo',
@@ -95,7 +95,7 @@ const C = {
     bonuses: (hy: number, liq: number, oil: number) => `Adjustments: HY credit ${sign(hy)} · liquidity ${sign(liq)} · oil ${sign(oil)}`,
     chartTitle: 'BHT over the last year', chartNote: 'Each bar spans the month’s lowest to highest BHT; the line marks the close (number on top). The last month may be in progress.',
     legendRange: 'monthly range (low–high)', legendClose: 'close', legendBuy: 'best buy', legendSell: 'best sell',
-    best30: 'Best day to buy per the BHT (30 days)', yearBuy: 'Best time to buy per the BHT', yearSell: 'Best time to sell per the BHT', since: 'since then:',
+    best30: 'Best day to buy per the BHT (30 days)', yearBuy: 'Best time to buy per the BHT', yearSell: 'Best time to sell per the BHT', since: 'since then:', sellProtect: 'selling there would have protected you from a drop of:', lowAt2: 'low',
     months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
     ctaTitle: 'What to do with this BHT?',
     ctaBody: (v: string, band: string) => `With the thermometer at ${v} (${band}), visit the portal to check the Strategy of the moment: what this band suggests, the buy and sell ladders and how instruments behaved in similar situations.`,
@@ -115,7 +115,7 @@ const C = {
     noEvents: 'No buy or sell signals in the last 30 days: the ladder is on standby.',
     route: { voo: 'S&P 500', qqq: 'Nasdaq-100' } as Record<string, string>,
     evBuy: 'Buy', evSell: 'Sell',
-    sinceBuy: 'Since the signal:', sinceSell: 'Selling avoided a drop of:',
+    sinceBuy: 'Since the signal:', sinceSell: 'Selling avoided a drop of up to:', lowAt: 'low', nowVsSell: 'Today, versus the sale price:',
     pending: 'No positive result yet: the signal is still playing out.',
     bestTitle: 'BHT signals in the last episode',
     bestBuyTitle: 'The buy closest to the bottom',
@@ -166,9 +166,14 @@ function recentList(events: RecentEvent[], locale: EmailLocale): string {
   return events.map((e) => {
     const buy = e.kind === 'buy';
     const head = `${buy ? '🟢' : '🔴'} <strong>${esc(buy ? c.evBuy : c.evSell)} ${esc(e.id)}</strong> · ${esc(c.route[e.route])} · ${esc(fmtDay(e.date, locale))}${e.bht != null ? ` · BHT ${esc(fmtNum(e.bht, locale, 1))}` : ''}`;
-    const out = e.outcomes.length
-      ? `${esc(buy ? c.sinceBuy : c.sinceSell)} ${e.outcomes.map((o) => `<strong style="color:${EMAIL.favorableText}">${esc(symLabel(o.symbol))} ${buy ? '+' : '−'}${esc(fmtNum(o.pct, locale, 2))}%</strong>`).join(' · ')}`
-      : `<span style="color:${EMAIL.muted}">${esc(c.pending)}</span>`;
+    const day = (d?: string) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString(c.dateLocale, { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '');
+    const out = !e.outcomes.length
+      ? `<span style="color:${EMAIL.muted}">${esc(c.pending)}</span>`
+      : buy
+        ? `${esc(c.sinceBuy)} ${e.outcomes.map((o) => `<strong style="color:${EMAIL.favorableText}">${esc(symLabel(o.symbol))} +${esc(fmtNum(o.pct, locale, 2))}%</strong>`).join(' · ')}`
+        // Venta: caída evitada hasta el mínimo posterior (con su fecha) y, aparte, dónde está hoy el precio.
+        : `${esc(c.sinceSell)} ${e.outcomes.map((o) => `<strong style="color:${EMAIL.favorableText}">${esc(symLabel(o.symbol))} −${esc(fmtNum(o.pct, locale, 1))}%</strong> <span style="color:${EMAIL.muted}">(${esc(c.lowAt)} ${esc(day(o.lowDate))})</span>`).join(' · ')}`
+          + `<br><span style="font-size:12px;color:${EMAIL.muted}">${esc(c.nowVsSell)} ${e.outcomes.map((o) => `<span style="color:${changeColor(-o.now)}">${esc(symLabel(o.symbol))} ${esc(fmtPct(o.now, locale, 1))}</span>`).join(' · ')}</span>`;
     return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 0;border-left:3px solid ${buy ? EMAIL.favorable : EMAIL.risk};background:${buy ? EMAIL.favorableSoft : EMAIL.riskSoft};border-radius:0 8px 8px 0"><tr><td style="padding:10px 12px;${FONT};font-size:13px;line-height:1.55;color:${EMAIL.ink}">${head}<br>${out}</td></tr></table>`;
   }).join('');
 }
@@ -256,7 +261,7 @@ function monthlyRangeChart(rows: MonthRange[], year: DigestData['year'], locale:
   const hi = Math.min(100, Math.ceil((Math.max(...rows.map((r) => r.max)) + 3) / 10) * 10);
   const H = 140, k = H / (hi - lo), PAD = 13;
   const y = (v: number) => Math.round((hi - v) * k);
-  const buyM = year?.buy.date.slice(0, 7), sellM = year?.sell.date.slice(0, 7);
+  const buyM = year?.buy.date.slice(0, 7), sellM = year?.sell?.date.slice(0, 7);
   const small = (v: number) => `<span style="${FONT};font-size:9px;line-height:11px;color:${EMAIL.muted}">${Math.round(v)}</span>`;
   const icons = rows.map((r) => (r.month === buyM || r.month === sellM ? `<td align="center" style="font-size:13px;line-height:14px">${r.month === buyM ? '🟢' : ''}${r.month === sellM ? '🔴' : ''}</td>` : '<td></td>')).join('');
   const closes = rows.map((r) => `<td align="center" style="padding:0 0 2px;${FONT};font-size:11px;font-weight:800;color:${bandText(r.close)}">${Math.round(r.close)}</td>`).join('');
@@ -275,7 +280,7 @@ function monthlyRangeChart(rows: MonthRange[], year: DigestData['year'], locale:
   const labels = rows.map((r) => `<td align="center" style="padding:5px 0 0;${FONT};font-size:10px;color:${EMAIL.muted};border-top:1px solid ${EMAIL.line}">${esc(c.months[Number(r.month.slice(5, 7)) - 1])}</td>`).join('');
   const dot = (color: string, label: string) => `<span style="display:inline-block;margin:0 10px 4px 0;${FONT};font-size:11px;color:${EMAIL.text}"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${color};vertical-align:middle"></span>&nbsp;${esc(label)}</span>`;
   const legend = BHT_BAND_LABELS[locale].map((l, i) => dot(BHT_BAND_COLORS[i], l)).join('')
-    + `<br><span style="${FONT};font-size:11px;color:${EMAIL.text}"><span style="display:inline-block;width:8px;height:14px;background:${tint(BHT_BAND_COLORS[2], 0.45)};vertical-align:middle;border-radius:2px"></span>&nbsp;${esc(c.legendRange)} &nbsp; <span style="display:inline-block;width:14px;height:4px;background:${BHT_BAND_COLORS[2]};vertical-align:middle"></span>&nbsp;${esc(c.legendClose)} &nbsp; 🟢 ${esc(c.legendBuy)} &nbsp; 🔴 ${esc(c.legendSell)}</span>`;
+    + `<br><span style="${FONT};font-size:11px;color:${EMAIL.text}"><span style="display:inline-block;width:8px;height:14px;background:${tint(BHT_BAND_COLORS[2], 0.45)};vertical-align:middle;border-radius:2px"></span>&nbsp;${esc(c.legendRange)} &nbsp; <span style="display:inline-block;width:14px;height:4px;background:${BHT_BAND_COLORS[2]};vertical-align:middle"></span>&nbsp;${esc(c.legendClose)} &nbsp; 🟢 ${esc(c.legendBuy)}${year?.sell ? ` &nbsp; 🔴 ${esc(c.legendSell)}` : ''}</span>`;
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed">
 <tr style="height:18px"><td width="22"></td>${icons}</tr><tr><td width="22"></td>${closes}</tr>
 <tr><td width="22" valign="top" style="padding-top:${PAD - 5}px;${MONO};font-size:9px;color:${EMAIL.faint}">${hi}</td>${cols}</tr>
@@ -289,6 +294,14 @@ function momentLine(icon: string, title: string, m: BhtMoment, locale: EmailLoca
   const since = m.since.map((s) => `<strong style="color:${changeColor(s.pct)}">${esc(symLabel(s.symbol))} ${esc(fmtPct(s.pct, locale, 1))}</strong>`).join(' · ');
   return `<p style="margin:${margin};${FONT};font-size:13px;line-height:1.6;color:${EMAIL.ink}">${icon} <strong>${esc(title)}:</strong> ${esc(fmtDay(m.date, locale))} · BHT <strong style="color:${bandText(m.value)}">${esc(fmtNum(m.value, locale, 1))}</strong> (${esc(bhtBand(m.value, locale).label)})${since ? ` — ${esc(c.since)} ${since}` : ''}</p>`;
 }
+/** Mejor momento de venta: caída de la que habría protegido vender ahí (al mínimo del siguiente episodio). */
+function sellMomentLine(title: string, m: SellMoment, locale: EmailLocale): string {
+  const c = C[locale];
+  const prot = m.protection.map((s) => `<strong style="color:${EMAIL.favorableText}">${esc(symLabel(s.symbol))} −${esc(fmtNum(s.pct, locale, 1))}%</strong>${s.lowDate ? ` <span style="color:${EMAIL.muted}">(${esc(c.lowAt2)} ${esc(fmtDay(s.lowDate, locale))})</span>` : ''}`).join(' · ');
+  return `<p style="margin:8px 0 0;${FONT};font-size:13px;line-height:1.6;color:${EMAIL.ink}">🔴 <strong>${esc(title)}:</strong> ${esc(fmtDay(m.date, locale))} · BHT <strong style="color:${bandText(m.value)}">${esc(fmtNum(m.value, locale, 1))}</strong> (${esc(bhtBand(m.value, locale).label)}) — ${esc(c.sellProtect)} ${prot}</p>`;
+}
+const sellMomentText = (title: string, m: SellMoment, locale: EmailLocale) =>
+  `${title}: ${fmtDay(m.date, locale)} · BHT ${fmtNum(m.value, locale, 1)} — ${C[locale].sellProtect} ${m.protection.map((s) => `${symLabel(s.symbol)} −${fmtNum(s.pct, locale, 1)}%${s.lowDate ? ` (${C[locale].lowAt2} ${fmtDay(s.lowDate, locale)})` : ''}`).join(' · ')}`;
 const momentText = (title: string, m: BhtMoment, locale: EmailLocale) =>
   `${title}: ${fmtDay(m.date, locale)} · BHT ${fmtNum(m.value, locale, 1)} — ${C[locale].since} ${m.since.map((s) => `${symLabel(s.symbol)} ${fmtPct(s.pct, locale, 1)}`).join(' · ')}`;
 
@@ -347,7 +360,9 @@ export function digestEmail(d: DigestData, who: DigestRecipient, locale: EmailLo
   const sellBest = bestSellHtml(d.signals.sell, locale);
   const recentText = d.signals.recent.length
     ? d.signals.recent.map((e) => `  ${e.kind === 'buy' ? c.evBuy : c.evSell} ${e.id} · ${c.route[e.route]} · ${fmtDay(e.date, locale)}${e.bht != null ? ` · BHT ${fmtNum(e.bht, locale, 1)}` : ''}` +
-        (e.outcomes.length ? ` — ${e.kind === 'buy' ? c.sinceBuy : c.sinceSell} ${e.outcomes.map((o) => `${symLabel(o.symbol)} ${fmtNum(o.pct, locale, 2)}%`).join(' · ')}` : ` — ${c.pending}`))
+        (!e.outcomes.length ? ` — ${c.pending}`
+          : e.kind === 'buy' ? ` — ${c.sinceBuy} ${e.outcomes.map((o) => `${symLabel(o.symbol)} +${fmtNum(o.pct, locale, 2)}%`).join(' · ')}`
+          : ` — ${c.sinceSell} ${e.outcomes.map((o) => `${symLabel(o.symbol)} −${fmtNum(o.pct, locale, 1)}% (${c.lowAt} ${o.lowDate ? fmtDay(o.lowDate, locale) : ''})`).join(' · ')}; ${c.nowVsSell} ${e.outcomes.map((o) => `${symLabel(o.symbol)} ${fmtPct(o.now, locale, 1)}`).join(' · ')}`))
     : [`  ${c.noEvents}`];
 
   // ---------- Texto plano ----------
@@ -360,7 +375,7 @@ export function digestEmail(d: DigestData, who: DigestRecipient, locale: EmailLo
     `${c.partsTitle}:`, ...d.bht.parts.map((p) => `  ${PART_LABELS[locale][p.key] ?? p.key}: ${partValue(p, locale)} · ${c.colScore} ${Math.round(p.score)} · ${c.colWeight} ${p.weight}`),
     `  ${c.bonuses(d.bht.hyBonus, d.bht.liqBonus, d.bht.oilBonus)}`, '',
     `${c.chartTitle}:`, '  ' + d.bhtMonthly.map((m) => `${c.months[Number(m.month.slice(5, 7)) - 1]} ${Math.round(m.min)}–${Math.round(m.max)} (${c.legendClose} ${Math.round(m.close)})`).join(' · '),
-    ...(d.year ? [`  ${momentText(c.yearBuy, d.year.buy, locale)}`, `  ${momentText(c.yearSell, d.year.sell, locale)}`] : []), '',
+    ...(d.year ? [`  ${momentText(c.yearBuy, d.year.buy, locale)}`, ...(d.year.sell ? [`  ${sellMomentText(c.yearSell, d.year.sell, locale)}`] : [])] : []), '',
     ...(buyBest.text.length || sellBest.text.length ? [`— ${c.bestTitle} —`,
       ...(buyBest.text.length ? [`${c.bestBuyTitle}:`, ...buyBest.text, ''] : []),
       ...(sellBest.text.length ? [`${c.bestSellTitle}:`, ...sellBest.text, ''] : []), `(${c.hypo})`, ''] : []),
@@ -400,7 +415,7 @@ ${ui.td(`<strong style="color:${bhtBand(p.score, locale).index >= 3 ? EMAIL.risk
     ui.section(bhtCard, '8px 32px 8px'),
     d.bht30.length ? ui.section(`${ui.h2(c.d30Title, '📆')}${ui.card(dailyChart(d.bht30, d.signals.recent, locale, d.best30?.date), { bg: '#ffffff' })}${ui.small(c.d30Note)}${d.best30 ? ui.card(momentLine('★', c.best30, d.best30, locale, '0'), { bg: EMAIL.favorableSoft, border: '#a7f3d0', pad: '10px 12px' }) : ''}${recentList(d.signals.recent, locale)}`) : '',
     ui.section(`${ui.h2(c.partsTitle, '🧭')}${ui.table(partsHead, partsRows)}${ui.small(c.bonuses(d.bht.hyBonus, d.bht.liqBonus, d.bht.oilBonus))}`),
-    d.bhtMonthly.length ? ui.section(`${ui.h2(c.chartTitle, '📅')}${ui.card(`${monthlyRangeChart(d.bhtMonthly, d.year, locale)}${d.year ? momentLine('🟢', c.yearBuy, d.year.buy, locale) + momentLine('🔴', c.yearSell, d.year.sell, locale) : ''}`, { bg: '#ffffff' })}${ui.small(c.chartNote)}`) : '',
+    d.bhtMonthly.length ? ui.section(`${ui.h2(c.chartTitle, '📅')}${ui.card(`${monthlyRangeChart(d.bhtMonthly, d.year, locale)}${d.year ? momentLine('🟢', c.yearBuy, d.year.buy, locale) + (d.year.sell ? sellMomentLine(c.yearSell, d.year.sell, locale) : '') : ''}`, { bg: '#ffffff' })}${ui.small(c.chartNote)}`) : '',
     buyBest.html || sellBest.html ? ui.section(`${ui.h2(c.bestTitle, '🔔')}
 ${buyBest.html ? ui.card(`<p style="margin:0 0 10px;${FONT};font-size:15px;font-weight:800;color:${EMAIL.favorableText}">🟢 ${esc(c.bestBuyTitle)}</p>${buyBest.html}`, { bg: EMAIL.favorableSoft, border: '#a7f3d0', accentLeft: EMAIL.favorable, pad: '18px 18px' }) : ''}
 ${buyBest.html && sellBest.html ? '<div style="height:12px"></div>' : ''}

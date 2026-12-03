@@ -3,6 +3,9 @@ import type { BuyCase, RecentEvent, SellCase } from './digest-signals';
 
 /** Un día del BHT y la variación de cada instrumento desde ese día hasta hoy (en %). */
 export type BhtMoment = { date: string; value: number; since: { symbol: string; pct: number }[] };
+/** Mejor momento de venta: día del BHT más alto y la caída de la que habría protegido vender ahí (por instrumento, solo
+ *  los que cayeron después; ver digest-signals.dropAfter). null en `year.sell` si ninguno cayó: todavía no ocurrió. */
+export type SellMoment = { date: string; value: number; protection: { symbol: string; pct: number; lowDate?: string; now: number }[] };
 
 export type PricePoint = { date: string; close: number };
 export type Perf = { date: string; close: number; day: number | null; m1: number | null; ytd: number | null };
@@ -21,7 +24,7 @@ export type DigestData = {
   bht30: { date: string; value: number }[]; // BHT diario de los últimos 30 días naturales
   /** Mejor día para comprar según el BHT (el más bajo) en los últimos 30 días, y extremos del año, con lo que pasó después. */
   best30: BhtMoment | null;
-  year: { buy: BhtMoment; sell: BhtMoment } | null;
+  year: { buy: BhtMoment; sell: SellMoment | null } | null;
   signals: { recent: RecentEvent[]; buy: BuyCase[]; sell: SellCase[] };
   indices: DigestInstrument[];
   topCap: DigestStock[];

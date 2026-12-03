@@ -1,4 +1,4 @@
-import { bestBuy, bestSell, changeSince, closeOnOrAfter, clusters, recentEvents, type LadderEvent, type RouteInstruments } from './digest-signals';
+import { bestBuy, bestSell, changeSince, closeOnOrAfter, dropAfter, protectionSince, routeProtection, clusters, recentEvents, type LadderEvent, type RouteInstruments } from './digest-signals';
 
 // Serie diaria sintética: sube a 120 (pico 1-mar), cae a 80 (fondo 1-may), recupera a 130 (hoy 30-jun).
 function series(scale = 1) {
@@ -88,5 +88,70 @@ describe('variación desde una fecha', () => {
     expect(r.map((x) => x.symbol)).toEqual(['^GSPC', 'QQQ', 'TQQQ']);
     expect(r[0].pct).toBeCloseTo((130 / 120 - 1) * 100, 6);
     expect(changeSince(inst, '2026-07-01')).toEqual([]);
+  });
+});
+
+describe('venta reciente: caída evitada al mínimo posterior', () => {
+  it('mide contra el peor cierre después de vender (hasta la recompra), no contra hoy', () => {
+    // V1 del 5-mar (≈120): el precio cae a 80 (1-may) y la ruta voo recompra con T1 el 20-abr.
+    const r = recentEvents(events, '2026-03-01', inst, bht).find((e) => e.id === 'V1')!;
+    const o = r.outcomes[0];
+    const sold = closeOnOrAfter(inst.voo[0].series, '2026-03-05')!.close;
+    const lowToRebuy = closeOnOrAfter(inst.voo[0].series, '2026-04-20')!.close; // mínimo hasta la recompra
+    expect(o.lowDate).toBe('2026-04-20');
+    expect(o.pct).toBeCloseTo(-(lowToRebuy / sold - 1) * 100, 6);
+    expect(o.now).toBeGreaterThan(0); // hoy (130) está arriba del precio de venta
+  });
+});
+
+describe('dropAfter: protección contra el mínimo del siguiente episodio', () => {
+  const pts = (vals: number[]) => vals.map((close, i) => ({ date: `2026-01-${String(i + 1).padStart(2, '0')}`, close }));
+  it('termina cuando el precio recupera el de venta', () => {
+    // vende a 100 (día 1), cae a 85, recupera 101 (fin del episodio) y luego cae a 70 (otro episodio, no cuenta)
+    const r = dropAfter(pts([100, 95, 85, 92, 101, 80, 70]), '2026-01-01')!;
+    expect(r.pct).toBeCloseTo(15, 6);
+    expect(r.lowDate).toBe('2026-01-03');
+    expect(r.now).toBeCloseTo(-30, 6);
+  });
+  it('venta temprana: primero sube y después cae debajo del precio de venta', () => {
+    const r = dropAfter(pts([100, 104, 108, 96, 90, 95]), '2026-01-01')!;
+    expect(r.pct).toBeCloseTo(10, 6);
+    expect(r.lowDate).toBe('2026-01-05');
+  });
+  it('se corta en la recompra (`until`)', () => {
+    expect(dropAfter(pts([100, 95, 90, 80]), '2026-01-01', '2026-01-03')?.lowDate).toBe('2026-01-03');
+  });
+  it('un vaivén de un día arriba del precio de venta no corta el episodio (caso V5 9-nov)', () => {
+    const r = dropAfter(pts([100, 99, 101, 102, 95, 90, 96]), '2026-01-01')!;
+    expect(r.pct).toBeCloseTo(10, 6);
+    expect(r.lowDate).toBe('2026-01-06');
+  });
+  it('salta un episodio cuyo mínimo quedó arriba del precio de venta', () => {
+    const r = dropAfter(pts([100, 110, 103, 112, 95, 99]), '2026-01-01')!;
+    expect(r.pct).toBeCloseTo(5, 6);
+    expect(r.lowDate).toBe('2026-01-05');
+  });
+  it('sin caída debajo del precio de venta → null (no hubo protección)', () => {
+    expect(dropAfter(pts([100, 101, 103, 102, 105]), '2026-01-01')).toBeNull();
+  });
+  it('protectionSince: solo instrumentos que cayeron después', () => {
+    // 30-jun es el último día: no hay cierres posteriores → sin protección
+    expect(protectionSince(inst, '2026-06-30')).toEqual([]);
+    expect(protectionSince(inst, '2026-03-01').map((o) => o.symbol)).toEqual(['^GSPC', 'QQQ', 'TQQQ']);
+  });
+});
+
+describe('routeProtection: mismo episodio para la ruta', () => {
+  const pts = (vals: number[]) => vals.map((close, i) => ({ date: `2026-01-${String(i + 1).padStart(2, '0')}`, close }));
+  it('TQQQ se mide en el episodio de QQQ aunque no recupere su propio máximo (caso 15-may-2026)', () => {
+    const r = routeProtection([
+      { symbol: 'QQQ', series: pts([100, 95, 90, 101, 70]) },   // episodio: días 2–3 (recupera el día 4)
+      { symbol: 'TQQQ', series: pts([100, 85, 70, 99, 30]) },   // no recupera; sin la regla tomaría el día 5
+    ], '2026-01-01');
+    expect(r.map((o) => [o.symbol, o.lowDate])).toEqual([['QQQ', '2026-01-03'], ['TQQQ', '2026-01-03']]);
+    expect(r[1].pct).toBeCloseTo(30, 6);
+  });
+  it('sin episodio en la referencia → sin protección para nadie', () => {
+    expect(routeProtection([{ symbol: 'QQQ', series: pts([100, 102, 104]) }, { symbol: 'TQQQ', series: pts([100, 90, 80]) }], '2026-01-01')).toEqual([]);
   });
 });

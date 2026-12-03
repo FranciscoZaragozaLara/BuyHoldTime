@@ -16,7 +16,7 @@ const data: DigestData = {
   },
   bhtMonthly: [{ month: '2026-01', close: 55, min: 48.2, max: 61, minDate: '2026-01-20', maxDate: '2026-01-05' }, { month: '2026-12', close: 62, min: 61.5, max: 62.4, minDate: '2026-12-01', maxDate: '2026-12-02' }],
   best30: { date: '2026-11-20', value: 57.3, since: [{ symbol: '^GSPC', pct: 1.2 }, { symbol: 'QQQ', pct: 2.0 }, { symbol: 'TQQQ', pct: 5.8 }] },
-  year: { buy: { date: '2026-01-20', value: 48.2, since: [{ symbol: '^GSPC', pct: 9.5 }] }, sell: { date: '2026-05-13', value: 74.9, since: [{ symbol: '^GSPC', pct: -3.1 }] } },
+  year: { buy: { date: '2026-01-20', value: 48.2, since: [{ symbol: '^GSPC', pct: 9.5 }] }, sell: { date: '2026-05-13', value: 74.9, protection: [{ symbol: 'QQQ', pct: 12.5, lowDate: '2026-06-20', now: -5.8 }, { symbol: 'TQQQ', pct: 33.1, lowDate: '2026-06-20', now: -30.3 }] } },
   indices: [
     { symbol: '^GSPC', name: 'S&P 500', date: '2026-12-02', close: 7401.26, day: -0.03, m1: 1.2, ytd: 18.4 },
     { symbol: 'QQQ', name: 'Nasdaq-100', date: '2026-12-02', close: 666.26, day: -0.58, m1: 0.9, ytd: 21 },
@@ -25,7 +25,7 @@ const data: DigestData = {
   gainers: [{ symbol: 'XYZ', name: '<Script> Corp', cap: 3e9, date: '2026-12-02', close: 12, day: 8.5, m1: null, ytd: null }],
   bht30: [{ date: '2026-11-06', value: 66 }, { date: '2026-11-09', value: 68 }, { date: '2026-12-02', value: 62.4 }],
   signals: {
-    recent: [{ date: '2026-11-09', id: 'V5', kind: 'sell', route: 'qqq', bht: 68, outcomes: [{ symbol: 'QQQ', pct: 1.9 }, { symbol: 'TQQQ', pct: 5.7 }] }],
+    recent: [{ date: '2026-11-09', id: 'V5', kind: 'sell', route: 'qqq', bht: 68, outcomes: [{ symbol: 'QQQ', pct: 10.4, now: -1.9, lowDate: '2026-11-20' }, { symbol: 'TQQQ', pct: 29.5, now: -9.2, lowDate: '2026-11-20' }] }],
     buy: [
       { route: 'voo', date: '2025-04-04', id: 'T0', bht: 34, bottomDate: '2025-04-08', fromBottomPct: 1.8, rows: [{ symbol: '^GSPC', price: 5074, today: 7401, ret: 45.9 }] },
       { route: 'qqq', date: '2025-04-04', id: 'T0', bht: 34, bottomDate: '2025-04-08', fromBottomPct: 2.1, rows: [{ symbol: 'QQQ', price: 420, today: 666, ret: 58.6 }, { symbol: 'TQQQ', price: 36, today: 52, ret: 44 }] },
@@ -55,7 +55,9 @@ describe('digestEmail', () => {
   it('30 días con señales, compra más cercana al mínimo y venta más cercana al máximo', () => {
     expect(m.html).toContain('El BHT en los últimos 30 días');
     expect(m.html).toContain('Venta V5');
-    expect(m.html).toContain('Vender evitó una caída de');
+    expect(m.html).toContain('Vender evitó una caída de hasta');
+    // La caída evitada se mide al mínimo posterior; la posición de hoy va aparte.
+    expect(m.text).toContain('Vender evitó una caída de hasta: QQQ −10.4% (mínimo 20 nov 2026) · TQQQ −29.5% (mínimo 20 nov 2026); Hoy, frente al precio de venta: QQQ -1.9% · TQQQ -9.2%');
     // Compras del mismo día y tranche en las dos rutas: una sola frase con los tres instrumentos
     expect(m.text.match(/la escalera disparó la compra T0/g)).toHaveLength(1);
     expect(m.text).toContain('S&P 500 +45.9% · QQQ +58.6% · TQQQ +44.0%');
@@ -69,10 +71,19 @@ describe('digestEmail', () => {
     expect(m.html).toContain('Mejor día para comprar según el BHT (30 días)');
     expect(m.text).toContain('★ Mejor día para comprar según el BHT (30 días): 20 nov 2026 · BHT 57.3 — desde entonces: S&P 500 +1.2% · QQQ +2.0% · TQQQ +5.8%');
     expect(m.text).toContain('Mejor momento de compra según el BHT: 20 ene 2026 · BHT 48.2');
-    expect(m.text).toContain('Mejor momento de venta según el BHT: 13 may 2026 · BHT 74.9 — desde entonces: S&P 500 -3.1%');
+    // Venta: protección contra el mínimo del siguiente episodio (solo instrumentos que sí cayeron), no la variación a hoy.
+    expect(m.text).toContain('Mejor momento de venta según el BHT: 13 may 2026 · BHT 74.9 — vender ahí te habría protegido de una caída de: QQQ −12.5% (mínimo 20 jun 2026) · TQQQ −33.1% (mínimo 20 jun 2026)');
     expect(m.text).toContain('ene 48–61 (cierre 55)');
     expect(m.html).toContain('🟢');
     expect(m.html).toContain('rango del mes (mín–máx)');
+  });
+
+  it('sin caída posterior al mejor momento de venta: se quita la línea y el 🔴', () => {
+    const noSell = digestEmail({ ...data, year: { ...data.year!, sell: null } }, { name: 'Ana', ucits: false }, 'es', { siteUrl: 'https://x.com' });
+    expect(noSell.text).not.toContain('Mejor momento de venta');
+    expect(noSell.html).not.toContain('🔴</td>'); // ícono de la gráfica anual (el 🔴 de otras secciones es legítimo)
+    expect(noSell.html).not.toContain('mejor venta');
+    expect(noSell.text).toContain('Mejor momento de compra');
   });
 
   it('sin señales recientes muestra el aviso de espera', () => {
