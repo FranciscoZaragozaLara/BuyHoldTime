@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { getApiBase } from '@/lib/apiBase';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Search, ArrowUpDown, SlidersHorizontal, Star, Activity, Sparkles, Filter, LayoutGrid, List } from 'lucide-react';
@@ -14,6 +15,24 @@ interface PricesListClientProps {
 type SortOption = 'score-desc' | 'score-asc' | 'symbol-asc' | 'symbol-desc' | 'price-desc' | 'price-asc';
 
 export const PricesListClient: React.FC<PricesListClientProps> = ({ initialTickers }) => {
+  // La página llega de la caché ISR (rápida, buena para SEO) y puede traer precios de horas atrás: al abrirse se piden
+  // las cotizaciones frescas (?fresh=1 espera el refresco si hay viejas) y se repite cada minuto con la pestaña visible.
+  const [tickers, setTickers] = useState<Ticker[]>(initialTickers);
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const res = await fetch(`${getApiBase()}/tickers?fresh=1`, { cache: 'no-store' });
+        const data = res.ok ? await res.json() : null;
+        if (alive && Array.isArray(data) && data.length) setTickers(data);
+      } catch { /* sin conexión: se quedan los de la página */ }
+    };
+    load();
+    const id = setInterval(load, 60_000);
+    document.addEventListener('visibilitychange', load);
+    return () => { alive = false; clearInterval(id); document.removeEventListener('visibilitychange', load); };
+  }, []);
   const locale = useLocale();
   const tCommon = useTranslations('Common');
   const tPrices = useTranslations('HistoricalPrices');
@@ -27,11 +46,11 @@ export const PricesListClient: React.FC<PricesListClientProps> = ({ initialTicke
 
   // Extract unique sectors from tickers
   const sectors = useMemo(() => {
-    const rawSectors = initialTickers.map((t) => t.sector);
+    const rawSectors = tickers.map((t) => t.sector);
     const uniqueSectors = Array.from(new Set(rawSectors)).filter(Boolean);
     // Sort sectors to keep list neat
     return ['All', ...uniqueSectors.sort()];
-  }, [initialTickers]);
+  }, [tickers]);
 
   // Translate sector names if translations exist
   const getSectorLabel = (sector: string) => {
@@ -78,7 +97,7 @@ export const PricesListClient: React.FC<PricesListClientProps> = ({ initialTicke
       return val;
     };
 
-    initialTickers.forEach((ticker) => {
+    tickers.forEach((ticker) => {
       const matchesSearch =
         ticker.symbol.toLowerCase().includes(searchQuery.toLowerCase()) ||
         ticker.name.toLowerCase().includes(searchQuery.toLowerCase());
@@ -103,7 +122,7 @@ export const PricesListClient: React.FC<PricesListClientProps> = ({ initialTicke
       filteredEtfs: etfList,
       filteredCompanies: companyList,
     };
-  }, [initialTickers, searchQuery, selectedSector, sortBy]);
+  }, [tickers, searchQuery, selectedSector, sortBy]);
 
   // Recommendations styling helpers
   const getRecommendationStyle = (rec: string, index: number) => {

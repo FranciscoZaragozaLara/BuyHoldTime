@@ -16,10 +16,10 @@ export class TickerController {
     private readonly fastSyncTickersUseCase: FastSyncTickersUseCase,
   ) {}
 
+  /** Listado. `?fresh=1` (el listado en el navegador): si hay cotizaciones viejas, espera su refresco antes de responder. */
   @Get()
-  async getTickers() {
-    const tickers = await this.getTickersUseCase.execute();
-    return tickers;
+  async getTickers(@Query('fresh') fresh?: string) {
+    return this.getTickersUseCase.execute(Date.now(), { fresh: fresh === '1' });
   }
 
   // Snapshot completo de GuruFocus (GF Score/Value, rankings, tablas, estimados): solo uso interno hasta tener licencia.

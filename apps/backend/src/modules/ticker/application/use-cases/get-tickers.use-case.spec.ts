@@ -23,12 +23,40 @@ describe('GetTickersUseCase', () => {
     expect((await new GetTickersUseCase(repo, fast).execute(now)).length).toBe(2);
     expect(fast.refreshAllInBackground).toHaveBeenCalledTimes(1);
   });
-  test('si la cotización más reciente tiene menos de 15 minutos no refresca', async () => {
+  test('si todas las cotizaciones tienen menos de 15 minutos no refresca', async () => {
     const now = Date.parse('2026-11-25T20:00:00Z');
-    const repo: any = { findAllSummary: jest.fn(async () => [{ symbol: 'SPY', updatedAt: new Date(now - 5 * 60e3) }]) };
+    const repo: any = { findAllSummary: jest.fn(async () => [{ symbol: 'SPY', updatedAt: new Date(now - 5 * 60e3) }, { symbol: 'QQQ', updatedAt: new Date(now - 14 * 60e3) }]) };
     const fast: any = { refreshAllInBackground: jest.fn() };
     await new GetTickersUseCase(repo, fast).execute(now);
     expect(fast.refreshAllInBackground).not.toHaveBeenCalled();
+  });
+
+  test('un detalle recién abierto (una cotización nueva) no impide refrescar las demás, que siguen viejas', async () => {
+    const now = Date.parse('2026-12-03T15:30:00Z');
+    const list = [{ symbol: 'AAPL', updatedAt: new Date(now - 60e3) }, { symbol: 'NVDA', updatedAt: new Date(now - 3 * 3600e3) }] as any;
+    const repo: any = { findAllSummary: jest.fn(async () => list) };
+    const fast: any = { refreshAllInBackground: jest.fn(() => true) };
+    await new GetTickersUseCase(repo, fast).execute(now);
+    expect(fast.refreshAllInBackground).toHaveBeenCalledTimes(1);
+  });
+
+  test('fresh: espera el refresco y responde con lo nuevo (no con lo guardado)', async () => {
+    const now = Date.parse('2026-12-03T15:30:00Z');
+    let price = 350.95;
+    const repo: any = { findAllSummary: jest.fn(async () => [{ symbol: 'AAPL', price, updatedAt: new Date(now - (price === 350.95 ? 3 * 3600e3 : 0)) }]) };
+    const fast: any = { refreshAll: jest.fn(async () => { price = 346.05; }), refreshAllInBackground: jest.fn() };
+    const out = await new GetTickersUseCase(repo, fast).execute(now, { fresh: true });
+    expect(fast.refreshAll).toHaveBeenCalledTimes(1);
+    expect(fast.refreshAllInBackground).not.toHaveBeenCalled();
+    expect(out[0].price).toBe(346.05);
+  });
+
+  test('fresh: si el refresco tarda más que waitMs responde con lo que haya', async () => {
+    const now = Date.parse('2026-12-03T15:30:00Z');
+    const repo: any = { findAllSummary: jest.fn(async () => [{ symbol: 'AAPL', price: 350.95, updatedAt: new Date(now - 3 * 3600e3) }]) };
+    const fast: any = { refreshAll: jest.fn(() => new Promise(() => {})), refreshAllInBackground: jest.fn() };
+    const out = await new GetTickersUseCase(repo, fast).execute(now, { fresh: true, waitMs: 20 });
+    expect(out[0].price).toBe(350.95);
   });
 
   test('agrega los niveles (ATH, último piso, rendimientos) con los cierres y el precio en vivo; caché por día', async () => {

@@ -30,10 +30,24 @@ export class GetTickersUseCase {
   // histórico, último piso, rendimientos) calculados con los cierres y el precio en vivo. Si la cotización más reciente
   // tiene más de 15 minutos, responde con lo guardado y refresca todas en segundo plano (antes solo se refrescaban al
   // abrir un detalle, así que la lista podía mostrar el cambio del día de horas atrás aunque se recargara).
-  async execute(now = Date.now()): Promise<TickerWithLevels[]> {
-    const list = await this.tickerRepository.findAllSummary();
-    const newest = list.reduce((m, t) => Math.max(m, t.updatedAt ? new Date(t.updatedAt).getTime() : 0), 0);
-    if (this.fastSync && list.length > 0 && now - newest > LIVE_QUOTE_MAX_AGE_MS) this.fastSync.refreshAllInBackground();
+  //
+  // Se decide con la cotización MÁS ANTIGUA: antes se usaba la más reciente, así que abrir un detalle (que refresca ese
+  // ticker) hacía que la lista no refrescara los demás y el listado de precios seguía con datos viejos.
+  // `fresh` (GET /tickers?fresh=1, lo usa el listado en el navegador): si hay cotizaciones viejas, espera el refresco
+  // (hasta `waitMs`) y responde con lo nuevo en lugar de lo guardado.
+  async execute(now = Date.now(), opts: { fresh?: boolean; waitMs?: number } = {}): Promise<TickerWithLevels[]> {
+    let list = await this.tickerRepository.findAllSummary();
+    const oldest = list.reduce((m, t) => Math.min(m, t.updatedAt ? new Date(t.updatedAt).getTime() : 0), Infinity);
+    const stale = list.length > 0 && now - oldest > LIVE_QUOTE_MAX_AGE_MS;
+    if (this.fastSync && stale) {
+      if (opts.fresh && this.fastSync.refreshAll) {
+        const wait = new Promise((r) => setTimeout(r, opts.waitMs ?? 6000));
+        await Promise.race([this.fastSync.refreshAll(now), wait]);
+        list = await this.tickerRepository.findAllSummary();
+      } else {
+        this.fastSync.refreshAllInBackground(now);
+      }
+    }
     const today = nyDate(new Date(now));
     const bases = await this.bases(today).catch((e) => {
       this.logger.warn(`Niveles de precio no disponibles: ${String(e?.message ?? e).slice(0, 200)}`);
