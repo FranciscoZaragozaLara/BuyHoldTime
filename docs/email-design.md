@@ -27,7 +27,7 @@ sistema común `apps/backend/src/modules/mail/email-theme.ts` y cumple estos pri
   (barras horizontales o verticales con `height`), no imágenes.
 - Ancho máximo 600 px; en móvil (`@media max-width:620px`) las columnas `.col` se apilan y `.hide-sm` se oculta.
 - **Preheader** oculto con el resumen del correo.
-- Tamaño < 102 KB (Gmail recorta): el resumen diario pesa ~56 KB.
+- Tamaño < 102 KB (Gmail recorta): el resumen diario pesa ~84 KB (vigilar al agregar secciones).
 - Siempre versión de **texto plano** con el mismo contenido.
 - Todo texto dinámico pasa por `esc()`.
 

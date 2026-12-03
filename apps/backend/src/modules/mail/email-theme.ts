@@ -59,6 +59,14 @@ export const ui = {
   /** Insignia de color (banda, régimen). */
   badge: (t: string, color: string, textColor = '#ffffff') =>
     `<span style="display:inline-block;padding:3px 10px;border-radius:999px;background:${color};${FONT};font-size:12px;font-weight:700;color:${textColor}">${esc(t)}</span>`,
+  /** Fichas de cifra (una por columna; se apilan en móvil): etiqueta, valor grande coloreado y nota. */
+  stats: (tiles: { label: string; value: string; color: string; note?: string }[]) =>
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0"><tr>${tiles.map((t) => `<td class="col" width="${Math.floor(100 / tiles.length)}%" valign="top" style="padding:0 4px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid ${EMAIL.line};border-radius:12px"><tr><td align="center" style="padding:12px 8px">
+<p style="margin:0 0 4px;${FONT};font-size:12px;font-weight:700;color:${EMAIL.muted}">${esc(t.label)}</p>
+<p style="margin:0;${FONT};font-size:24px;font-weight:800;letter-spacing:-.5px;color:${t.color}">${esc(t.value)}</p>
+${t.note ? `<p style="margin:4px 0 0;${FONT};font-size:11px;color:${EMAIL.muted}">${esc(t.note)}</p>` : ''}
+</td></tr></table></td>`).join('')}</tr></table>`,
   /** Insignia con contorno (estado secundario, p. ej. tendencia). */
   badgeOutline: (t: string, color: string) =>
     `<span style="display:inline-block;padding:2px 9px;border-radius:999px;border:1px solid ${color};background:#ffffff;${FONT};font-size:12px;font-weight:700;color:${color}">${esc(t)}</span>`,

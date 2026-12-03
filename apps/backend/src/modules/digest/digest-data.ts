@@ -1,4 +1,5 @@
 // Datos del resumen diario: funciones puras (digest-data.spec.ts). La consulta a la BD está en digest.service.ts.
+import type { BuyCase, RecentEvent, SellCase } from './digest-signals';
 
 export type PricePoint = { date: string; close: number };
 export type Perf = { date: string; close: number; day: number | null; m1: number | null; ytd: number | null };
@@ -14,6 +15,8 @@ export type DigestData = {
     parts: DigestPart[]; hyBonus: number; liqBonus: number; oilBonus: number;
   };
   bhtMonthly: { month: string; value: number }[]; // promedio mensual, últimos 12 meses (el último puede ir en curso)
+  bht30: { date: string; value: number }[]; // BHT diario de los últimos 30 días naturales
+  signals: { recent: RecentEvent[]; buy: BuyCase[]; sell: SellCase[] };
   indices: DigestInstrument[];
   topCap: DigestStock[];
   gainers: DigestStock[];

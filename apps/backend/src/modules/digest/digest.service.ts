@@ -18,6 +18,7 @@ import {
   type DigestData, type DigestInstrument, type DigestStock, type PricePoint,
 } from './digest-data';
 import { digestEmail } from './digest-email';
+import { bestBuy, bestSell, clusters, recentEvents, type BuyCase, type LadderEvent, type Route, type RouteInstruments, type SellCase } from './digest-signals';
 
 const INDICES: { symbol: string; name: string; source: 'bt' | 'hp' }[] = [
   { symbol: '^GSPC', name: 'S&P 500', source: 'bt' },
@@ -96,8 +97,39 @@ export class DigestService {
         return perf ? [{ symbol, name: e.name, cap: parseCap(e.cap), ...perf }] : [];
       });
 
+    // Señales de la escalera (compras T0–T4, ventas V1–V5) por ruta: S&P 500 → 'voo'; QQQ y TQQQ → 'qqq'.
+    const ladders = await Promise.all((['voo', 'qqq'] as Route[]).map(async (route) => {
+      const l: any = await this.bt.getTrancheLadder(route);
+      return [
+        ...(l?.buys ?? []).map((e: any) => ({ date: e.date, id: e.id, kind: 'buy' as const, route })),
+        ...(l?.sells ?? []).map((e: any) => ({ date: e.date, id: e.id, kind: 'sell' as const, route })),
+      ] as LadderEvent[];
+    }));
+    const events = ladders.flat();
+    // Historia de precios desde un año antes del episodio más antiguo que se va a contar (último de compra y de venta).
+    const lastStarts = (['buy', 'sell'] as const).flatMap((k) => (['voo', 'qqq'] as Route[]).map((r) => clusters(events.filter((e) => e.kind === k && e.route === r)).pop()?.[0]?.date)).filter(Boolean) as string[];
+    const longSince = shiftDays([...lastStarts, since].sort()[0], -365);
+    const longSeries = async (symbol: string) => symbol === '^GSPC'
+      ? (await this.q<{ date: string; close: number }>(`SELECT date::text AS date, close FROM bt_market_data WHERE ticker = '^GSPC' AND date >= $1::date AND date <= $2::date ORDER BY date`, longSince, session))
+      : (await this.q<{ date: string; close: number }>(`SELECT h.date::text AS date, h.adj_close AS close FROM historical_prices h JOIN tickers t ON t.id = h.ticker_id WHERE t.symbol = $1 AND h.date >= $2::date AND h.date <= $3::date ORDER BY h.date`, symbol, longSince, session));
+    const toPts = (rows: { date: string; close: number }[]) => rows.map((r) => ({ date: r.date, close: Number(r.close) }));
+    const inst: RouteInstruments = {
+      voo: [{ symbol: '^GSPC', series: toPts(await longSeries('^GSPC')) }],
+      qqq: [{ symbol: 'QQQ', series: toPts(await longSeries('QQQ')) }, { symbol: 'TQQQ', series: toPts(await longSeries('TQQQ')) }],
+    };
+    const allBht = (await this.q<{ date: string; value: number }>(`SELECT date::text AS date, value FROM bt_thermo_history WHERE date >= $1::date ORDER BY date`, longSince))
+      .map((r) => ({ date: r.date, value: Number(r.value) }));
+    const bhtAt = (d: string) => valueOnOrBefore(allBht, d);
+    const from30 = shiftDays(session, -30);
+
     return {
       date: session,
+      bht30: hist.filter((r) => r.date > from30),
+      signals: {
+        recent: recentEvents(events, shiftDays(session, -29), inst, bhtAt),
+        buy: (['voo', 'qqq'] as Route[]).map((r) => bestBuy(events, r, inst, bhtAt)).filter((x): x is BuyCase => !!x),
+        sell: (['voo', 'qqq'] as Route[]).map((r) => bestSell(events, r, inst, bhtAt)).filter((x): x is SellCase => !!x),
+      },
       bht: {
         value: Number(live?.value ?? hist[hist.length - 1]?.value ?? 0),
         prev: valueOnOrBefore(hist, shiftDays(spxDate, -1)),

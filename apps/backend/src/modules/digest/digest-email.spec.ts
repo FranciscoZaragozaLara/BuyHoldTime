@@ -21,6 +21,16 @@ const data: DigestData = {
   ],
   topCap: [{ symbol: 'AAPL', name: 'Apple Inc.', cap: 5.1e12, date: '2026-12-02', close: 350.95, day: -0.07, m1: 2, ytd: 30 }],
   gainers: [{ symbol: 'XYZ', name: '<Script> Corp', cap: 3e9, date: '2026-12-02', close: 12, day: 8.5, m1: null, ytd: null }],
+  bht30: [{ date: '2026-11-06', value: 66 }, { date: '2026-11-09', value: 68 }, { date: '2026-12-02', value: 62.4 }],
+  signals: {
+    recent: [{ date: '2026-11-09', id: 'V5', kind: 'sell', route: 'qqq', bht: 68, outcomes: [{ symbol: 'QQQ', pct: 1.9 }, { symbol: 'TQQQ', pct: 5.7 }] }],
+    buy: [
+      { route: 'voo', date: '2025-04-04', id: 'T0', bht: 34, bottomDate: '2025-04-08', fromBottomPct: 1.8, rows: [{ symbol: '^GSPC', price: 5074, today: 7401, ret: 45.9 }] },
+      { route: 'qqq', date: '2025-04-04', id: 'T0', bht: 34, bottomDate: '2025-04-08', fromBottomPct: 2.1, rows: [{ symbol: 'QQQ', price: 420, today: 666, ret: 58.6 }, { symbol: 'TQQQ', price: 36, today: 52, ret: 44 }] },
+    ],
+    sell: [{ route: 'qqq', date: '2026-10-28', id: 'V1', bht: 72, peakDate: '2026-10-24', fromPeakPct: -0.6, rebuy: null, until: '2026-12-02',
+      rows: [{ symbol: 'QQQ', price: 725.6, peak: 730, trough: 650, holdDD: -11, sellDD: -0.6, gain: 8.9 }] }],
+  },
 };
 
 describe('digestEmail', () => {
@@ -38,6 +48,25 @@ describe('digestEmail', () => {
     }
     expect(m.html).toContain('href="https://buyholdtime.com/es"');
     expect(m.text).toContain('https://buyholdtime.com/backend/mail/unsubscribe');
+  });
+
+  it('30 días con señales, compra más cercana al mínimo y venta más cercana al máximo', () => {
+    expect(m.html).toContain('El BHT en los últimos 30 días');
+    expect(m.html).toContain('Venta V5');
+    expect(m.html).toContain('Vender evitó una caída de');
+    // Compras del mismo día y tranche en las dos rutas: una sola frase con los tres instrumentos
+    expect(m.text.match(/la escalera disparó la compra T0/g)).toHaveLength(1);
+    expect(m.text).toContain('S&P 500 +45.9% · QQQ +58.6% · TQQQ +44.0%');
+    expect(m.text).toContain('a solo 0.6% del máximo del episodio');
+    expect(m.text).toContain('QQQ de -11.0% a -0.6%');
+    expect(m.text).toContain('hoy llevarías esta ventaja');
+    expect(m.html).toContain('Resultados históricos e hipotéticos');
+  });
+
+  it('sin señales recientes muestra el aviso de espera', () => {
+    const quiet = digestEmail({ ...data, signals: { recent: [], buy: [], sell: [] } }, { name: 'Ana', ucits: false }, 'es', { siteUrl: 'https://x.com' });
+    expect(quiet.html).toContain('la escalera sigue en espera');
+    expect(quiet.html).not.toContain('Las señales del BHT en el último episodio');
   });
 
   it('FWD solo como banda (licencia) y UCITS para residencia fiscal fuera de EE. UU.', () => {
