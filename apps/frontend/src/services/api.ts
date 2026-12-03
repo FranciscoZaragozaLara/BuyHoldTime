@@ -58,6 +58,10 @@ export interface Ticker {
     sharesOutstanding: number;
     peRatio?: number | null;
     source: 'real' | 'estimated';
+    /** Cifras del comunicado de resultados (8-K) antes del 10-Q; se reemplaza al publicarse el 10-Q. */
+    provisional?: boolean;
+    /** EPS = utilidad ÷ acciones (la empresa no etiqueta el EPS en XBRL). */
+    epsEstimated?: boolean;
   }> | null;
   sectorTerminalPe?: number | null;
 }

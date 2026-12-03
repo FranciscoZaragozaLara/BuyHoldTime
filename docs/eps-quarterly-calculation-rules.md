@@ -63,6 +63,21 @@ trimestre; si no hay, ÷ acciones de la portada (`dei:EntityCommonStockSharesOut
 El Q4 sin utilidad de 3 meses usa anual − (Q1+Q2+Q3). Se marca `epsEstimated: true`. Los cierres con EPS anual etiquetado
 conservan su Q4 real (anual − Q1..Q3).
 
+### E. Trimestre provisional del comunicado de resultados (8-K) — top 20 (`prisma/edgar-8k-provisional.ts`)
+
+Entre el comunicado (8-K, Item 2.02) y el 10-Q pasan días o semanas (NVDA: 17-nov-2026, 10-Q después). Para las 20 empresas de
+mayor capitalización se agrega ese trimestre con `provisional: true`, `source: 'EDGAR-8K'` y `form: '8-K'`:
+- El anexo EX-99.1 no trae XBRL: se lee el estado de resultados (escala de la propia tabla o el «(In …» más cercano; columna del
+  año más reciente; ingresos, utilidad neta y EPS diluido; fecha «quarter ended …» o, si no, último cierre + 91 días).
+- **Autovalidación por empresa**: antes se lee el comunicado del trimestre ya guardado y debe reproducir su 10-Q (ingresos ±1%,
+  EPS ±max(0.02, 1%)); si no, la empresa espera su 10-Q. Además ingresos 0.4–2.5× y acciones implícitas 0.7–1.3× del trimestre
+  anterior. Verificado (3-dic-2026): AAPL, NVDA, GOOGL, MSFT y AMZN exactos; META, TSLA, JPM, V, AMD, XOM, JNJ, BRK.B, WMT no
+  pasan y esperan su 10-Q.
+- Se reemplaza solo: el chequeo diario compara contra el último trimestre con fuente `EDGAR` (sin provisionales), así que el
+  10-Q dispara el sync y la lista se reconstruye desde EDGAR. Un comunicado nuevo del top dispara el sync si es > 75 días
+  posterior a lo guardado (incluido el provisional, para no repetirse).
+- En el portal, insignia «8-K PROV.» (ámbar) y «EDGAR EST.» para EPS estimados (`src/lib/quarterSource.ts`).
+
 ## 3. Asignación de Periodo (Q1..Q4) y Año Fiscal (`fiscalYear`)
 
 El mes de cierre oficial del reporte Form 10-K (`closingMonth`) se detecta automáticamente para cada empresa:

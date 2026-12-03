@@ -3,6 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import YahooFinance from 'yahoo-finance2';
+import { PROVISIONAL_TOP_N, capValue, nextFiscalQuarter, provisionalQuarter } from './edgar-8k-provisional';
 import { closingMonthOf, deriveQ4Amount, deriveQ4OrNull, epsFacts, estimatedEpsFacts, fiscalQuarter, isFiscalYearFact, isQuarterFact, netIncomeFacts, operatingIncomeFacts, revenueFacts } from './edgar-duration';
 import { missingFilingFacts } from './edgar-xbrl-instance';
 
@@ -57,6 +58,11 @@ async function main() {
   console.log(`Found ${tickers.length} tickers in database.${onlySymbols.length > 0 ? ` (filtro SYMBOLS=${onlySymbols.join(',')})` : ''}`);
 
   const skippedSymbols = new Set(['VOO', 'SPY', 'QQQ', 'TQQQ', 'SCHD', 'SOXX', 'SOXL', 'SMH', 'IBB', 'NLR', 'TSM', 'ASML', 'ARM', 'PDD', 'BRK.B']);
+  // Top 20 por capitalización (sobre todas las acciones, aunque se filtre con SYMBOLS): reciben el trimestre provisional
+  // del comunicado de resultados (8-K) mientras la SEC no tiene el 10-Q (edgar-8k-provisional.ts).
+  const PROVISIONAL_TOP = new Set((await prisma.ticker.findMany({ select: { symbol: true, cap: true, sector: true } }))
+    .filter((t) => t.sector !== 'Index' && !skippedSymbols.has(t.symbol))
+    .sort((a, b) => capValue(b.cap) - capValue(a.cap)).slice(0, PROVISIONAL_TOP_N).map((t) => t.symbol));
   let processedCount = 0;
 
   for (const ticker of tickers) {
@@ -409,6 +415,30 @@ async function main() {
         }
       }
     } catch {}
+
+    // Provisional del comunicado (8-K, Item 2.02) para el top 20 mientras la SEC no tiene el 10-Q del trimestre. Solo si el
+    // lector reproduce el comunicado del trimestre anterior con su 10-Q (autovalidación por empresa).
+    if (PROVISIONAL_TOP.has(symbol) && quartersMap.size > 0 && (primaryCik || targetCiks[0])) {
+      try {
+        const last = Array.from(quartersMap.values()).sort((a: any, b: any) => String(b.date).localeCompare(String(a.date)))[0];
+        const { quarter, reason } = await provisionalQuarter(primaryCik || targetCiks[0], last.date, { revenue: last.revenue, netIncome: last.netIncome, eps: last.eps });
+        if (quarter) {
+          const next = nextFiscalQuarter(last.period, last.fiscalYear);
+          quartersMap.set(quarter.date, {
+            date: quarter.date, filedDate: quarter.filed, accn: quarter.accn, form: '8-K', cik: primaryCik || targetCiks[0] || '',
+            period: next.period, fiscalYear: next.fiscalYear, revenue: quarter.revenue, netIncome: quarter.netIncome ?? 0,
+            operatingIncome: null, eps: quarter.eps, epsDiluted: quarter.eps,
+            sharesOutstanding: quarter.netIncome ? Math.round(quarter.netIncome / quarter.eps) : 0,
+            source: 'EDGAR-8K', provisional: true,
+          });
+          console.log(`${symbol}: trimestre PROVISIONAL del 8-K ${quarter.accn} (${quarter.date}, ${next.period} FY${next.fiscalYear}): ingresos ${(quarter.revenue / 1e9).toFixed(2)}B, EPS ${quarter.eps}`);
+        } else if (!reason.startsWith('sin comunicado de un trimestre nuevo')) {
+          console.log(`${symbol}: sin provisional del 8-K: ${reason}`);
+        }
+      } catch (err: any) {
+        console.warn(`${symbol}: provisional del 8-K falló: ${err.message}`);
+      }
+    }
 
     const finalQuarters = Array.from(quartersMap.values())
       .map(({ filed, ...rest }) => rest)

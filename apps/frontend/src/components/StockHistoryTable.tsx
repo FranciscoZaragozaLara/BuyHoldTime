@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { QUARTER_BADGE_CLASS, quarterSourceBadge } from '@/lib/quarterSource';
 import { Calendar, Layers, Clock, ArrowLeftRight, Database, TrendingUp } from 'lucide-react';
 import { HistoricalPrice, Ticker } from '@/services/api';
 import { useLocale, useTranslations } from 'next-intl';
@@ -768,11 +769,10 @@ export const StockHistoryTable: React.FC<StockHistoryTableProps> = ({ prices, ti
                               </div>
                               <div className="flex items-center gap-1.5">
                                 <strong className="text-sky-300">${(q.epsDiluted || q.eps || 0).toFixed(2)}</strong>
-                                <span className={`text-[8px] font-extrabold px-1 rounded border ${
-                                  q.source === 'EDGAR' ? 'bg-favorable-500/15 text-favorable-400 border-favorable-500/30' : 'bg-blue-500/15 text-blue-400 border-blue-500/30'
-                                }`}>
-                                  {q.source || 'EDGAR'}
-                                </span>
+                                {(() => { const b = quarterSourceBadge(q, locale); return (
+                                <span title={b.title} className={`text-[8px] font-extrabold px-1 rounded border ${QUARTER_BADGE_CLASS[b.tone]}`}>
+                                  {b.label}
+                                </span>); })()}
                               </div>
                             </div>
                           ))}
@@ -825,11 +825,10 @@ export const StockHistoryTable: React.FC<StockHistoryTableProps> = ({ prices, ti
                                   </div>
                                   <div className="flex items-center gap-1.5">
                                     <strong className="text-purple-300">${(q.epsDiluted || q.eps || 0).toFixed(2)}</strong>
-                                    <span className={`text-[8px] font-extrabold px-1 rounded border ${
-                                      q.source === 'EDGAR' ? 'bg-favorable-500/15 text-favorable-400 border-favorable-500/30' : 'bg-blue-500/15 text-blue-400 border-blue-500/30'
-                                    }`}>
-                                      {q.source || 'EDGAR'}
-                                    </span>
+                                    {(() => { const b = quarterSourceBadge(q, locale); return (
+                                    <span title={b.title} className={`text-[8px] font-extrabold px-1 rounded border ${QUARTER_BADGE_CLASS[b.tone]}`}>
+                                      {b.label}
+                                    </span>); })()}
                                   </div>
                                 </div>
                               ))}
