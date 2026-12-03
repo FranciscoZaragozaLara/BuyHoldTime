@@ -15,25 +15,10 @@ Documento oficial de referencia técnica y salvaguarda para el backend y fronten
    - Por ello, el filtro de días para capturar trimestres individuales abarca estrictamente:
      $$70 \le \text{Días} \le 125$$
    - Los reportes anuales $10\text{-K}$ abarcan entre 350 y 375 días.
-3. **Clasificación Universal por Mes de Cierre Fiscal (`closingMonth`)**:
-   - En lugar de condicionales por símbolo, el algoritmo determina la clasificación usando el mes de cierre auditado (`closingMonth`):
-     - **Meses 8, 9, 10 (Agosto / Septiembre / Octubre - ej. COST, AAPL, QCOM)**:
-       - Noviembre – Enero $\rightarrow$ **Q1** ($\text{Año}+1$ si Nov/Dic)
-       - Febrero – Abril $\rightarrow$ **Q2** ($\text{Año}$)
-       - Mayo – Julio $\rightarrow$ **Q3** ($\text{Año}$)
-       - Agosto – Octubre $\rightarrow$ **Q4** ($\text{Año}$)
-     - **Meses 6, 7 (Junio / Julio - ej. MSFT, CSCO, PANW)**:
-       - Agosto – Octubre $\rightarrow$ **Q1** ($\text{Año}+1$)
-       - Noviembre – Enero $\rightarrow$ **Q2** ($\text{Año}+1$ si Nov/Dic)
-       - Febrero – Abril $\rightarrow$ **Q3** ($\text{Año}$)
-       - Mayo – Julio $\rightarrow$ **Q4** ($\text{Año}$)
-     - **Meses 1, 2 (Enero / Febrero - ej. NVDA, WMT, CRWD)**:
-       - Marzo – Mayo $\rightarrow$ **Q1** ($\text{Año}+1$)
-       - Junio – Agosto $\rightarrow$ **Q2** ($\text{Año}+1$)
-       - Septiembre – Noviembre $\rightarrow$ **Q3** ($\text{Año}+1$)
-       - Diciembre – Febrero $\rightarrow$ **Q4** ($\text{Año}+1$ si Diciembre)
-     - **Mes 12 (Diciembre - ej. AMZN, GOOGL, META, TSLA)**:
-       - $Q1$ (Ene-Mar), $Q2$ (Abr-Jun), $Q3$ (Jul-Sep), $Q4$ (Oct-Dic) del mismo año.
+3. **Clasificación por meses desde el cierre fiscal (`fiscalQuarter`, `closingMonthOf` en `prisma/edgar-duration.ts`)**:
+   - `closingMonth` = mes del fin del último 10-K; si cae en los primeros 7 días (años de 52/53 semanas: COST 1-sep, ADI 1-nov) es el mes anterior.
+   - Trimestre = meses transcurridos desde el cierre fiscal anterior ÷ 3, redondeado (medio mes de tolerancia): 1 → Q1, 2 → Q2, 3 → Q3, 0 o 4 → Q4. Año fiscal = año calendario en que cierra (NVDA: oct-2026 = Q3 FY2027).
+   - Sirve para cualquier mes de cierre. La matriz anterior de bloques fijos (ago/sep/oct como Apple, mar/abr/may/nov como diciembre) etiquetaba mal ADI, ORCL, PAYX, CTAS, TTWO, MCHP, CSCO y los años de 52/53 semanas que cierran a inicios de enero (JNJ, INTC, KO…): faltaban Q2/Q3 y el Q4 del 10-K no se derivaba (corregido 3-dic-2026; tests en `src/__tests__/edgar-duration.spec.ts`).
 4. **Ordenamiento Visual Ascendente (`ASC`)**: Tanto el Popover de **EPS TTM Calendar** como el Popover de **EPS Fiscal 10-K** deben ordenarse de forma ascendente por fecha (de la fecha más antigua a la fecha más reciente).
 
 ---
@@ -69,35 +54,24 @@ La SEC publica informes financieros en su API XBRL (`https://data.sec.gov/api/xb
 
 ---
 
+### D. EPS estimado cuando el EPS no está etiquetado (`estimatedEpsFacts`)
+
+Algunas empresas etiquetan el EPS con una dimensión (p. ej. por clase de acción) y companyfacts excluye esos hechos: BKR quedó con
+EPS solo hasta 2022 aunque utilidad e ingresos seguían al día, y el sync (que arma los trimestres desde el EPS) descartaba lo
+posterior. Para trimestres posteriores al último EPS con utilidad neta: EPS = utilidad ÷ acciones diluidas promedio del
+trimestre; si no hay, ÷ acciones de la portada (`dei:EntityCommonStockSharesOutstanding`) del primer reporte después del cierre.
+El Q4 sin utilidad de 3 meses usa anual − (Q1+Q2+Q3). Se marca `epsEstimated: true`. Los cierres con EPS anual etiquetado
+conservan su Q4 real (anual − Q1..Q3).
+
 ## 3. Asignación de Periodo (Q1..Q4) y Año Fiscal (`fiscalYear`)
 
 El mes de cierre oficial del reporte Form 10-K (`closingMonth`) se detecta automáticamente para cada empresa:
 
-### A. Matriz de Clasificación por Mes de Cierre Fiscal
+### A. Regla única por meses desde el cierre fiscal
 
-1. **Empresas con Cierre Fiscal en Junio** (`closingMonth === 6`, ej. **Microsoft - MSFT**, **LRCX**, **KLAC**):
-   - **Agosto, Septiembre, Octubre** (`Mo 8..10`) $\rightarrow$ **$Q1$** del Año Fiscal Siguiente ($\text{Año} + 1$).
-   - **Noviembre, Diciembre, Enero** (`Mo 11..1`) $\rightarrow$ **$Q2$** del Año Fiscal Siguiente ($\text{Año} + 1$).
-   - **Febrero, Marzo, Abril** (`Mo 2..4`) $\rightarrow$ **$Q3$** del Año Fiscal en curso ($\text{Año}$).
-   - **Mayo, Junio, Julio** (`Mo 5..7`) $\rightarrow$ **$Q4$** del Año Fiscal en curso ($\text{Año}$ - Form 10-K).
-
-2. **Empresas con Cierre Fiscal en Enero / Febrero** (`closingMonth === 1` o `2`, ej. **Nvidia - NVDA**, **Walmart - WMT**, **CRWD**):
-   - **Marzo, Abril, Mayo** (`Mo 3..5`) $\rightarrow$ **$Q1$** del Año Fiscal Siguiente ($\text{Año} + 1$).
-   - **Junio, Julio, Agosto** (`Mo 6..8`) $\rightarrow$ **$Q2$** del Año Fiscal Siguiente ($\text{Año} + 1$).
-   - **Septiembre, Octubre, Noviembre** (`Mo 9..11`) $\rightarrow$ **$Q3$** del Año Fiscal Siguiente ($\text{Año} + 1$).
-   - **Diciembre, Enero, Febrero** (`Mo 12..2`) $\rightarrow$ **$Q4$** del Año Fiscal en curso ($\text{Año}$ - Form 10-K).
-
-3. **Empresas con Cierre Fiscal en Septiembre** (`closingMonth === 9` o `10`, ej. **Apple - AAPL**, **Qualcomm - QCOM**, **SBUX**):
-   - **Noviembre, Diciembre, Enero** (`Mo 11..1`) $\rightarrow$ **$Q1$** del Año Fiscal Siguiente ($\text{Año} + 1$).
-   - **Febrero, Marzo, Abril** (`Mo 2..4`) $\rightarrow$ **$Q2$** ($\text{Año}$).
-   - **Mayo, Junio, Julio** (`Mo 5..7`) $\rightarrow$ **$Q3$** ($\text{Año}$).
-   - **Agosto, Septiembre, Octubre** (`Mo 8..10`) $\rightarrow$ **$Q4$** ($\text{Año}$ - Form 10-K).
-
-4. **Empresas con Cierre Fiscal en Diciembre** (`closingMonth === 12`, ej. **AMZN, GOOGL, META, TSLA, NFLX**):
-   - **Enero, Febrero, Marzo** (`Mo 1..3`) $\rightarrow$ **$Q1$** ($\text{Año}$).
-   - **Abril, Mayo, Junio** (`Mo 4..6`) $\rightarrow$ **$Q2$** ($\text{Año}$).
-   - **Julio, Agosto, Septiembre** (`Mo 7..9`) $\rightarrow$ **$Q3$** ($\text{Año}$).
-   - **Octubre, Noviembre, Diciembre** (`Mo 10..12`) $\rightarrow$ **$Q4$** ($\text{Año}$ - Form 10-K).
+Ver regla 3 de la sección inviolable: `fiscalQuarter(fin_del_trimestre, closingMonthOf(fin_del_último_10-K))`. Ejemplos verificados:
+ADI (cierre fines de oct.) ene/may/ago/oct = Q1/Q2/Q3/Q4; ORCL (may.) ago = Q1 del año fiscal siguiente; NVDA (ene.) oct = Q3 FY+1;
+COST (trimestres 12/12/12/16 semanas) nov/feb/may/ago = Q1/Q2/Q3/Q4; AAPL, MSFT y año calendario sin cambios.
 
 ---
 

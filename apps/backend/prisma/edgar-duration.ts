@@ -153,3 +153,68 @@ export function deriveQ4OrNull(annual: number | null | undefined, q1q2q3: Array<
   if (annual == null || Number.isNaN(annual) || q1q2q3.length !== 3 || q1q2q3.some((v) => v == null)) return null;
   return Math.round(annual - (q1q2q3 as number[]).reduce((a, b) => a + b, 0));
 }
+
+/**
+ * Trimestre fiscal (Q1–Q4) y año fiscal de un trimestre que cierra en `end` (YYYY-MM-DD), para una empresa cuyo año
+ * fiscal cierra en `closingMonth` (1–12, mes del último 10-K). Se cuenta en meses desde el cierre fiscal anterior y se
+ * redondea a múltiplos de 3, con medio mes de tolerancia para años de 52/53 semanas (cierre el 31-oct o el 1-nov).
+ * Año fiscal = año calendario en que cierra (NVDA: el trimestre de oct-2026 es Q3 FY2027).
+ * Antes se agrupaban los cierres en bloques fijos (ago/sep/oct como Apple): con cierre en octubre (ADI) los trimestres de
+ * mayo y agosto salían Q3 y Q4, sin Q2 ni Q3, y el Q4 del 10-K nunca se derivaba.
+ */
+/**
+ * EPS estimado para trimestres con utilidad neta pero sin EPS etiquetado, posteriores al último EPS disponible.
+ * BKR etiqueta su EPS con una dimensión (clase de acción) y companyfacts excluye esos hechos: su EPS se quedó en 2022
+ * mientras la utilidad y los ingresos seguían al día, y el sync (que arma los trimestres desde el EPS) descartaba todo lo
+ * posterior. EPS = utilidad / acciones diluidas promedio del trimestre; si no hay, acciones de la portada (dei) del primer
+ * reporte presentado después del cierre (≤ 120 días).
+ */
+export function estimatedEpsFacts(
+  netByEnd: Map<string, number>, epsEnds: string[], dilutedByEnd: Map<string, number>,
+  cover: { end: string; val: number }[], annualNetByEnd: Map<string, number> = new Map(),
+): { end: string; val: number; estimated: true }[] {
+  // Q4: la utilidad de 3 meses no se reporta (solo la anual del 10-K) → Q4 = anual − los 3 trimestres del año fiscal.
+  const net = new Map(netByEnd);
+  for (const [fyEnd, annual] of annualNetByEnd) {
+    if (net.has(fyEnd)) continue;
+    const t = Date.parse(fyEnd);
+    const q123 = [...netByEnd].filter(([e]) => { const d = (t - Date.parse(e)) / 864e5; return d >= 60 && d <= 300; });
+    if (q123.length === 3) net.set(fyEnd, annual - q123.reduce((a, [, v]) => a + v, 0));
+  }
+  netByEnd = net;
+  const lastEps = epsEnds.reduce<string | null>((m, e) => (!m || e > m ? e : m), null);
+  const sortedCover = [...cover].filter((c) => c.val > 0).sort((a, b) => a.end.localeCompare(b.end));
+  const coverAfter = (end: string) => {
+    const lim = new Date(Date.parse(end) + 120 * 864e5).toISOString().slice(0, 10);
+    return sortedCover.find((c) => c.end >= end && c.end <= lim)?.val;
+  };
+  const out: { end: string; val: number; estimated: true }[] = [];
+  for (const [end, ni] of netByEnd) {
+    if (lastEps && end <= lastEps) continue;
+    if (epsEnds.includes(end)) continue;
+    const shares = dilutedByEnd.get(end) || coverAfter(end);
+    if (!shares) continue;
+    out.push({ end, val: Math.round((ni / shares) * 10000) / 10000, estimated: true });
+  }
+  return out.sort((a, b) => a.end.localeCompare(b.end));
+}
+
+/** Mes de cierre fiscal a partir del fin del último 10-K: un cierre en los primeros 7 días (año de 52/53 semanas: COST el
+ *  1-sep, ADI el 1-nov) corresponde al mes anterior. */
+export function closingMonthOf(fyEnd: string): number {
+  const [, m, d] = fyEnd.split('-').map(Number);
+  return d <= 7 ? (m === 1 ? 12 : m - 1) : m;
+}
+
+export function fiscalQuarter(end: string, closingMonth: number): { period: 'Q1' | 'Q2' | 'Q3' | 'Q4'; fyNum: number } {
+  const [y, m, d] = end.split('-').map(Number);
+  const t = y * 12 + (m - 1) + d / 31; // meses continuos
+  const fye = (year: number) => year * 12 + closingMonth; // fin del mes de cierre de ese año
+  let fyeYear = y;
+  while (fye(fyeYear) > t + 0.5) fyeYear--;
+  while (fye(fyeYear + 1) <= t + 0.5) fyeYear++;
+  const q = Math.round((t - fye(fyeYear)) / 3);
+  if (q <= 0) return { period: 'Q4', fyNum: fyeYear };
+  if (q >= 4) return { period: 'Q4', fyNum: fyeYear + 1 };
+  return { period: `Q${q}` as 'Q1' | 'Q2' | 'Q3', fyNum: fyeYear + 1 };
+}

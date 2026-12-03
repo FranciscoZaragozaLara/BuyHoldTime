@@ -3,38 +3,15 @@ import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import YahooFinance from 'yahoo-finance2';
-import { deriveQ4Amount, deriveQ4OrNull, epsFacts, isFiscalYearFact, isQuarterFact, netIncomeFacts, operatingIncomeFacts, revenueFacts } from './edgar-duration';
+import { closingMonthOf, deriveQ4Amount, deriveQ4OrNull, epsFacts, estimatedEpsFacts, fiscalQuarter, isFiscalYearFact, isQuarterFact, netIncomeFacts, operatingIncomeFacts, revenueFacts } from './edgar-duration';
 import { missingFilingFacts } from './edgar-xbrl-instance';
 
 const yahooFinance = new YahooFinance({ suppressNotices: ['ripHistorical', 'yahooSurvey'] });
 
-function getFiscalPeriodAndYear(endYr: number, endMo: number, closingMonth: number) {
-  let period = "Q1";
-  let fyNum = endYr;
-
-  if (closingMonth === 8 || closingMonth === 9 || closingMonth === 10) { // COST, AAPL, QCOM
-    if (endMo >= 11 || endMo <= 1) { period = "Q1"; fyNum = (endMo === 11 || endMo === 12) ? endYr + 1 : endYr; }
-    else if (endMo >= 2 && endMo <= 4) { period = "Q2"; fyNum = endYr; }
-    else if (endMo >= 5 && endMo <= 7) { period = "Q3"; fyNum = endYr; }
-    else if (endMo >= 8 && endMo <= 10) { period = "Q4"; fyNum = endYr; }
-  } else if (closingMonth === 6 || closingMonth === 7) { // MSFT, STX, WDC
-    if (endMo >= 8 && endMo <= 10) { period = "Q1"; fyNum = endYr + 1; }
-    else if (endMo >= 11 || endMo <= 1) { period = "Q2"; fyNum = (endMo === 11 || endMo === 12) ? endYr + 1 : endYr; }
-    else if (endMo >= 2 && endMo <= 4) { period = "Q3"; fyNum = endYr; }
-    else if (endMo >= 5 && endMo <= 7) { period = "Q4"; fyNum = endYr; }
-  } else if (closingMonth === 1 || closingMonth === 2) { // NVDA, WMT, CRWD
-    if (endMo >= 3 && endMo <= 5) { period = "Q1"; fyNum = endYr + 1; }
-    else if (endMo >= 6 && endMo <= 8) { period = "Q2"; fyNum = endYr + 1; }
-    else if (endMo >= 9 && endMo <= 11) { period = "Q3"; fyNum = endYr + 1; }
-    else if (endMo === 12 || endMo <= 2) { period = "Q4"; fyNum = (endMo === 12) ? endYr + 1 : endYr; }
-  } else { // 12 - AMZN, GOOGL, META, TSLA, NFLX
-    if (endMo <= 3) { period = "Q1"; fyNum = endYr; }
-    else if (endMo <= 6) { period = "Q2"; fyNum = endYr; }
-    else if (endMo <= 9) { period = "Q3"; fyNum = endYr; }
-    else { period = "Q4"; fyNum = endYr; }
-  }
-
-  return { period, fyNum };
+// Trimestre y año fiscal por meses desde el cierre fiscal (edgar-duration.fiscalQuarter, testeado). Antes, bloques fijos
+// de meses de cierre: con cierre en octubre (ADI) mayo y agosto salían Q3 y Q4 y el Q4 del 10-K no se derivaba.
+function getFiscalPeriodAndYear(endYr: number, endMo: number, closingMonth: number, endDay = 28) {
+  return fiscalQuarter(`${endYr}-${String(endMo).padStart(2, '0')}-${String(endDay).padStart(2, '0')}`, closingMonth);
 }
 
 async function main() {
@@ -157,6 +134,7 @@ async function main() {
     let netUnits: any[] = [];
     let opUnits: any[] = [];
     let sharesUnits: any[] = [];
+    const coverShares: { end: string; val: number }[] = []; // dei: acciones en la portada de cada reporte
 
     for (const cik of targetCiks) {
       try {
@@ -173,6 +151,7 @@ async function main() {
           netUnits.push(...netIncomeFacts(usGaap));
           opUnits.push(...operatingIncomeFacts(usGaap));
           sharesUnits.push(...(usGaap?.['WeightedAverageNumberOfDilutedSharesOutstanding']?.units?.['shares'] || usGaap?.['WeightedAverageNumberOfSharesOutstandingBasic']?.units?.['shares'] || []));
+          coverShares.push(...((edgarJson?.facts?.dei?.EntityCommonStockSharesOutstanding?.units?.shares as any[]) || []).filter((c) => c.end && c.val).map((c) => ({ end: c.end, val: c.val })));
         }
       } catch (err: any) {}
     }
@@ -270,6 +249,15 @@ async function main() {
           }
         }
 
+        // EPS estimado donde hay utilidad pero no EPS etiquetado (BKR: EPS con dimensión, fuera de companyfacts desde 2022).
+        // Los cierres fiscales con EPS anual etiquetado conservan su Q4 real (anual − Q1..Q3, más abajo).
+        const fyEpsEnds = new Set(edgarUnits.filter((u: any) => isFiscalYearFact(u)).map((u: any) => u.end));
+        for (const f of estimatedEpsFacts(netMap, Array.from(end3MMap.keys()), sharesMap, coverShares, annualNetMap)) {
+          if (fyEpsEnds.has(f.end)) continue;
+          end3MMap.set(f.end, { end: f.end, val: f.val, filed: null, accn: null, form: '10-Q', estimated: true });
+        }
+        if (end3MMap.size && Array.from(end3MMap.values()).some((u: any) => u.estimated)) console.log(`${symbol}: EPS estimado (utilidad ÷ acciones) en ${Array.from(end3MMap.values()).filter((u: any) => u.estimated).length} trimestre(s) sin EPS etiquetado`);
+
         const pure10KFullYears = edgarUnits.filter((u: any) => {
           if (!u.start || !u.end) return false;
           const days = (new Date(u.end).getTime() - new Date(u.start).getTime()) / 86400000;
@@ -286,7 +274,7 @@ async function main() {
         let companyClosingMonth = 12;
         if (end10KMap.size > 0) {
           const latest10K = Array.from(end10KMap.values()).sort((a, b) => new Date(b.end).getTime() - new Date(a.end).getTime())[0];
-          companyClosingMonth = parseInt(latest10K.end.split("-")[1], 10);
+          companyClosingMonth = closingMonthOf(latest10K.end);
         }
 
         const fyGroupMap = new Map<number, { Q1?: number; Q2?: number; Q3?: number; Q4?: number }>();
@@ -298,7 +286,7 @@ async function main() {
           const endYr = parseInt(parts[0], 10);
           const endMo = parseInt(parts[1], 10);
 
-          const { period, fyNum } = getFiscalPeriodAndYear(endYr, endMo, companyClosingMonth);
+          const { period, fyNum } = getFiscalPeriodAndYear(endYr, endMo, companyClosingMonth, parseInt(parts[2], 10));
 
           if (!fyGroupMap.has(fyNum)) fyGroupMap.set(fyNum, {});
           const fyObj = fyGroupMap.get(fyNum)!;
@@ -321,6 +309,7 @@ async function main() {
             revenue: qRev,
             netIncome: qNet,
             operatingIncome: opMap.get(u.end) ?? null,
+            ...(u.estimated ? { epsEstimated: true } : {}),
             eps: adjustedEps,
             epsDiluted: adjustedEps,
             sharesOutstanding: qShares,
@@ -334,7 +323,7 @@ async function main() {
           const endYr = parseInt(parts[0], 10);
           const endMo = parseInt(parts[1], 10);
 
-          const { fyNum } = getFiscalPeriodAndYear(endYr, endMo, companyClosingMonth);
+          const { fyNum } = getFiscalPeriodAndYear(endYr, endMo, companyClosingMonth, parseInt(parts[2], 10));
           const fyObj = fyGroupMap.get(fyNum);
 
           if (fyObj && (fyObj as any).Q1 !== undefined && (fyObj as any).Q2 !== undefined && (fyObj as any).Q3 !== undefined && (fyObj as any).Q4 === undefined) {
@@ -518,7 +507,7 @@ async function main() {
           const endYr = parseInt(parts[0], 10);
           const endMo = parseInt(parts[1], 10);
 
-          const { period, fyNum } = getFiscalPeriodAndYear(endYr, endMo, companyClosingMonth);
+          const { period, fyNum } = getFiscalPeriodAndYear(endYr, endMo, companyClosingMonth, parseInt(parts[2], 10));
 
           if (!fyGroupMap.has(fyNum)) fyGroupMap.set(fyNum, {});
           const fyObj = fyGroupMap.get(fyNum)!;
@@ -559,7 +548,7 @@ async function main() {
           const endYr = parseInt(parts[0], 10);
           const endMo = parseInt(parts[1], 10);
 
-          const { fyNum } = getFiscalPeriodAndYear(endYr, endMo, companyClosingMonth);
+          const { fyNum } = getFiscalPeriodAndYear(endYr, endMo, companyClosingMonth, parseInt(parts[2], 10));
           const fyObj = fyGroupMap.get(fyNum);
 
           if (fyObj && fyObj.Q1 !== undefined && fyObj.Q2 !== undefined && fyObj.Q3 !== undefined && fyObj.Q4 === undefined) {

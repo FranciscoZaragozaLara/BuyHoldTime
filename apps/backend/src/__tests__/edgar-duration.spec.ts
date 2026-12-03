@@ -11,7 +11,73 @@ import {
   revenueFacts,
   operatingIncomeFacts,
   deriveQ4OrNull,
+  fiscalQuarter,
+  closingMonthOf,
+  estimatedEpsFacts,
 } from '../../prisma/edgar-duration';
+
+describe('estimatedEpsFacts (BKR: EPS con dimensión, fuera de companyfacts desde 2022)', () => {
+  const net = new Map([['2022-09-30', -17e6], ['2026-06-30', 681e6], ['2026-09-30', 411e6], ['2026-03-31', 930e6]]);
+  const cover = [{ end: '2026-04-20', val: 990e6 }, { end: '2026-07-21', val: 985e6 }, { end: '2026-10-20', val: 980e6 }];
+  it('solo trimestres posteriores al último EPS, con acciones de la portada del reporte siguiente', () => {
+    const r = estimatedEpsFacts(net, ['2022-09-30'], new Map(), cover);
+    expect(r.map((x) => x.end)).toEqual(['2026-03-31', '2026-06-30', '2026-09-30']);
+    expect(r[1].val).toBeCloseTo(681e6 / 985e6, 4);
+    expect(r.every((x) => x.estimated)).toBe(true);
+  });
+  it('Q4 = utilidad anual − Q1..Q3 cuando la de 3 meses no se reporta', () => {
+    const q = new Map([['2025-03-31', 400e6], ['2025-06-30', 700e6], ['2025-09-30', 600e6]]);
+    const r = estimatedEpsFacts(q, ['2024-12-31'], new Map(), [{ end: '2026-01-25', val: 1e9 }], new Map([['2025-12-31', 2.5e9]]));
+    expect(r.find((x) => x.end === '2025-12-31')?.val).toBeCloseTo(0.8, 4); // (2.5 − 1.7) / 1.0
+  });
+  it('prefiere las acciones diluidas promedio del trimestre y omite si no hay acciones', () => {
+    const r = estimatedEpsFacts(new Map([['2026-09-30', 411e6], ['2027-03-31', 5e8]]), [], new Map([['2026-09-30', 1e9]]), []);
+    expect(r).toEqual([{ end: '2026-09-30', val: 0.411, estimated: true }]);
+  });
+});
+
+describe('fiscalQuarter / closingMonthOf', () => {
+  const q = (end: string, fyEnd: string) => {
+    const r = fiscalQuarter(end, closingMonthOf(fyEnd));
+    return `${r.period} FY${r.fyNum}`;
+  };
+  it('ADI (cierre fines de octubre, 52/53 semanas): ene/may/ago/oct = Q1/Q2/Q3/Q4 (antes may=Q3, ago=Q4)', () => {
+    for (const fyEnd of ['2026-10-31', '2025-11-01']) {
+      expect(q('2026-01-31', fyEnd)).toBe('Q1 FY2026');
+      expect(q('2026-05-02', fyEnd)).toBe('Q2 FY2026');
+      expect(q('2026-08-01', fyEnd)).toBe('Q3 FY2026');
+      expect(q('2026-10-31', fyEnd)).toBe('Q4 FY2026');
+      expect(q('2025-11-01', fyEnd)).toBe('Q4 FY2025');
+    }
+  });
+  it('NVDA (cierre fines de enero): el trimestre de oct-2026 es Q3 FY2027 y el de ene-2026 es Q4 FY2026', () => {
+    expect(q('2026-04-26', '2026-01-25')).toBe('Q1 FY2027');
+    expect(q('2026-07-26', '2026-01-25')).toBe('Q2 FY2027');
+    expect(q('2026-10-25', '2026-01-25')).toBe('Q3 FY2027');
+    expect(q('2026-01-25', '2026-01-25')).toBe('Q4 FY2026');
+    expect(q('2027-01-31', '2026-01-25')).toBe('Q4 FY2027'); // WMT-like 31-ene
+  });
+  it('AAPL (septiembre), MSFT (junio) y año calendario sin cambios', () => {
+    expect(q('2025-12-27', '2025-09-27')).toBe('Q1 FY2026');
+    expect(q('2026-03-28', '2025-09-27')).toBe('Q2 FY2026');
+    expect(q('2026-06-27', '2025-09-27')).toBe('Q3 FY2026');
+    expect(q('2026-09-26', '2025-09-27')).toBe('Q4 FY2026');
+    expect(q('2025-09-30', '2025-06-30')).toBe('Q1 FY2026');
+    expect(q('2026-06-30', '2025-06-30')).toBe('Q4 FY2026');
+    expect(q('2026-03-31', '2025-12-31')).toBe('Q1 FY2026');
+    expect(q('2026-12-31', '2025-12-31')).toBe('Q4 FY2026');
+  });
+  it('COST (trimestres de 12/12/12/16 semanas, cierre 31-ago o 1-sep)', () => {
+    for (const fyEnd of ['2025-08-31', '2024-09-01']) {
+      expect(q('2025-11-23', fyEnd)).toBe('Q1 FY2026');
+      expect(q('2026-02-15', fyEnd)).toBe('Q2 FY2026');
+      expect(q('2026-05-10', fyEnd)).toBe('Q3 FY2026');
+      expect(q('2026-08-30', fyEnd)).toBe('Q4 FY2026');
+    }
+    expect(closingMonthOf('2024-09-01')).toBe(8);
+    expect(closingMonthOf('2026-01-03')).toBe(12);
+  });
+});
 
 describe('edgar-duration', () => {
   it('acepta trimestres de 12-13 semanas y el Q4 de 16 semanas de COST', () => {
