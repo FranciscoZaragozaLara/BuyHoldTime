@@ -1,4 +1,4 @@
-// Componentes del BHT cuyo valor viene de una fuente con licencia (P/E estimado: EPS de Birinyi publicado por WSJ):
+// Componentes del BHT cuyo valor viene de una fuente con licencia (P/E estimado: EPS estimado a 12 meses de FactSet):
 // en lo público se muestra la banda ("Justo", "Caro"…) con su puntaje, no el número. El API ya no manda el valor:
 // la parte llega con value = null y band = nivel (backend backtesting/band-only.ts). Ver
 // docs/plan/data-licensing-strategy.md.

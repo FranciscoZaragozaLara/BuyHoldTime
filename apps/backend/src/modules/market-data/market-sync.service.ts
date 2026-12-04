@@ -285,10 +285,11 @@ export class MarketSyncService {
     }
   }
 
-  // Tabla "P/Es & Yields" de WSJ (Birinyi, se publica los viernes): un script por serie.
+  // P/E semanales (se publican los viernes): EPS estimado del S&P 500 (FactSet, con la tabla de WSJ de respaldo) y P/E
+  // del Nasdaq 100 (tabla "P/Es & Yields" de WSJ / Birinyi). Un script por serie.
   // `ticker` es la serie que vigila el monitor de frescura y con la que se detecta si hubo dato nuevo.
   static readonly WSJ_PE_JOBS = [
-    { ticker: 'SPX_FWD_EPS', source: 'spx_fwd_eps', process: 'fwd-eps-wsj', script: 'prisma/sync-fwd-eps-wsj.ts', label: 'Forward EPS (WSJ)' },
+    { ticker: 'SPX_FWD_EPS', source: 'spx_fwd_eps', process: 'fwd-eps-factset', script: 'prisma/sync-fwd-eps.ts', label: 'Forward EPS (FactSet)' },
     { ticker: 'NDX_PE', source: 'ndx_pe', process: 'ndx-pe-wsj', script: 'prisma/sync-ndx-pe-wsj.ts', label: 'P/E Nasdaq 100 (WSJ)' },
   ] as const;
 
@@ -311,7 +312,7 @@ export class MarketSyncService {
   @Cron('15 7 * * *', { timeZone: 'America/New_York' })
   async handleDailyFwdEps() {
     if (process.env.FWD_EPS_SYNC_CRON?.trim().toLowerCase() === 'off') {
-      this.logger.log('Forward EPS (WSJ) desactivado (FWD_EPS_SYNC_CRON=off)');
+      this.logger.log('Forward EPS desactivado (FWD_EPS_SYNC_CRON=off)');
       return;
     }
     let changed = false;
@@ -327,7 +328,7 @@ export class MarketSyncService {
       }
     }
     if (changed) {
-      this.logger.log('Dato nuevo de WSJ: recalculando el termómetro de los últimos 7 días');
+      this.logger.log('P/E semanal nuevo: recalculando el termómetro de los últimos 7 días');
       try { await this.refreshThermoTail(); } catch (e: any) { this.logger.error(`Thermo tail tras WSJ falló: ${e.message?.slice(0, 200)}`); }
       await this.syncIndicators();
       await this.revalidateFrontend();
@@ -584,8 +585,8 @@ export class MarketSyncService {
       { ticker: 'DCOILWTICO', name: 'DCOILWTICO', purpose: 'WTI petróleo — shock inflación semáforo', source: 'FRED', api: 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=DCOILWTICO', kind: 'fred' },
       { ticker: 'CL=F', name: 'WTI futuro (CL=F)', purpose: 'WTI provisional: cubre los días que FRED aún no publica (DCOILWTICO llega con retraso)', source: 'yfinance', api: 'https://query1.finance.yahoo.com/v8/finance/chart/CL=F', kind: 'yahoo' },
       { ticker: 'CAPE', name: 'CAPE', purpose: 'Shiller CAPE — valuación R1', source: 'Shiller', api: 'BackTesting/data/shiller_daily.csv → bt_shiller_daily', kind: 'cape' },
-      // Después de ^GSPC (el EPS implícito usa el cierre del S&P 500 de la fecha de corte) y antes del recálculo del termómetro.
-      { ticker: 'SPX_FWD_EPS', name: 'SPX_FWD_EPS', purpose: 'EPS estimado S&P 500 (P/E de Birinyi) — Fwd PE del semáforo', source: 'WSJ / Birinyi', api: 'https://www.wsj.com/market-data/stocks/peyields', kind: 'wsjpe' },
+      // Después de ^GSPC (el EPS usa cierres del S&P 500) y antes del recálculo del termómetro. kind 'wsjpe' = job semanal de P/E.
+      { ticker: 'SPX_FWD_EPS', name: 'SPX_FWD_EPS', purpose: 'EPS estimado S&P 500 a 12 meses (FactSet Earnings Insight; respaldo: P/E de Birinyi en WSJ) — Fwd PE del semáforo', source: 'FactSet', api: 'https://www.factset.com/earningsinsight', kind: 'wsjpe' },
       { ticker: 'NDX_PE', name: 'NDX_PE', purpose: 'P/E Nasdaq 100 (trailing + estimado) — solo interno; lo público es el propio (NDX_PE_EDGAR)', source: 'WSJ / Birinyi', api: 'https://www.wsj.com/market-data/stocks/peyields', kind: 'wsjpe' },
     ];
 

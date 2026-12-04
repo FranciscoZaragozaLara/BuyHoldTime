@@ -6,8 +6,8 @@ import { groupComponents } from './bhtComponents';
 describe('P/E estimado: banda en lugar del número', () => {
   test('bandas', () => {
     expect(bandOnlyText('FWD', 18.76, 'es')).toBe('Justo');
-    expect(bandOnlyText('FWD', 22, 'en')).toBe('Expensive');
-    expect(bandOnlyText('FWD', 15, 'es')).toBe('Barato');
+    expect(bandOnlyText('FWD', 20.5, 'en')).toBe('Expensive');
+    expect(bandOnlyText('FWD', 14.9, 'es')).toBe('Barato');
     expect(bandOnlyText('CAPE', 38, 'es')).toBeNull();
     expect(bandOnlyText('FWD', null, 'es')).toBeNull();
   });

@@ -17,7 +17,7 @@ interface MarketValueIndicatorClientProps {
   shillerPeData: IndicatorDetails;
   peRatioData: IndicatorDetails;
   sp500PriceData: IndicatorDetails;
-  /** P/E estimado actual (WSJ / Birinyi), el mismo del termómetro. */
+  /** P/E estimado actual (EPS de FactSet), el mismo del termómetro. */
 }
 
 export const MarketValueIndicatorClient: React.FC<MarketValueIndicatorClientProps> = ({

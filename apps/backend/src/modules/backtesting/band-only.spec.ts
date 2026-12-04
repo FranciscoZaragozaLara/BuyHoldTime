@@ -2,7 +2,7 @@ import { fwdBand, maskIndicator, maskIndicatorDetails, maskResponse } from './ba
 
 describe('P/E estimado solo como banda en el API', () => {
   test('bandas iguales a las del frontend (límite superior exclusivo)', () => {
-    expect([15.99, 16, 20.49, 20.5, 23.5, 25.49, 25.5, 40].map(fwdBand)).toEqual(['Barato', 'Justo', 'Justo', 'Caro', 'Elevado', 'Elevado', 'Extremo', 'Extremo']);
+    expect([14.99, 15, 18.99, 19, 22, 23.99, 24, 40].map(fwdBand)).toEqual(['Barato', 'Justo', 'Justo', 'Caro', 'Elevado', 'Elevado', 'Extremo', 'Extremo']);
     expect(fwdBand(null)).toBeNull();
     expect(fwdBand(Number.NaN)).toBeNull();
   });

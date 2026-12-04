@@ -34,7 +34,7 @@ export function bandScore(segs: Seg[], v: number): number {
 export function capeRiskScore(cape: number): number {
   return bandScore(CAPE_SEGS.map(([lo, hi, sLo, sHi]) => [lo, hi, sLo, sHi] as Seg), cape);
 }
-// Forward PE (EPS de Birinyi vía WSJ): bandas ×1.07 respecto a Yardeni; espejo de FWD_SEGS del backend.
+// Forward PE (EPS estimado a 12 meses, nivel Yardeni/FactSet): bandas 15 / 19 / 22 / 24; espejo de FWD_SEGS del backend.
 export const FWD_SEGS: Seg[] = segsOf('FWD');
 export function fwdRiskScore(pe: number): number {
   return bandScore(FWD_SEGS, pe);
@@ -161,7 +161,7 @@ export const FG_BANDS: [number, number, string, string, string][] = [
   [-Infinity, 10, '≤ 10', '0', 'Miedo Extremo'], [10, 15, '10–15', '0–8', 'Pánico'], [15, 25, '15–25', '8–25', 'Miedo'], [25, 45, '25–45', '25–45', 'Cautela'], [45, 55, '45–55', '45–60', 'Neutral'], [55, 70, '55–70', '60–85', 'Codicia'], [70, 80, '70–80', '85–100', 'Euforia'], [80, Infinity, '≥ 80', '100', 'Codicia Extrema'],
 ];
 export const FWD_BANDS: [number, number, string, string, string][] = [
-  [-Infinity, 16, '≤ 16', '0–25', 'Barato'], [16, 20.5, '16–20.5', '25–50', 'Justo'], [20.5, 23.5, '20.5–23.5', '50–80', 'Caro'], [23.5, 25.5, '23.5–25.5', '80–100', 'Elevado'], [25.5, Infinity, '≥ 25.5', '100', 'Extremo'],
+  [-Infinity, 15, '≤ 15', '0–25', 'Barato'], [15, 19, '15–19', '25–50', 'Justo'], [19, 22, '19–22', '50–80', 'Caro'], [22, 24, '22–24', '80–100', 'Elevado'], [24, Infinity, '≥ 24', '100', 'Extremo'],
 ];
 export type MomBlend = { level: number; levelScore: number; delta: number; ma: number; maLabel: string; trendScore: number } | null;
 // Etiqueta de tendencia con color semáforo (alcista = riesgo, bajista = alivio).

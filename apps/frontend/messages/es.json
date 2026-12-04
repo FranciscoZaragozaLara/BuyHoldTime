@@ -372,7 +372,7 @@
       "tips": {
         "schiller_pe": "CAPE = Precio / promedio 10a ganancias reales. >30 sobrevalorado, 20-30 normal, <20 barato. Ratio = CAPE/mean3y.",
         "pe_ratio": "S&P 500 PE = Precio / EPS 12m. Alto = mercado caro vs beneficios. Complementa CAPE (corto plazo).",
-        "fwd_pe_ratio": "Forward PE = Precio / EPS estimado por analistas a 12 meses (operating, se actualiza cada viernes). >23.5 elevado, 20.5-23.5 caro, 16-20.5 justo, <16 barato. Mira expectativas, no el pasado.",
+        "fwd_pe_ratio": "Forward PE = Precio / EPS estimado por analistas a 12 meses (operating, se actualiza cada viernes). >22 elevado, 19-22 caro, 15-19 justo, <15 barato. Mira expectativas, no el pasado.",
         "inflation": "CPI YoY = (CPI_t / CPI_(t−12) -1)*100. >3% presiona Fed a subir tasas. Dato mensual FRED CPIAUCSL.",
         "core_inflation": "Core CPI sin alimentos/energía. Más estable, la Fed lo mira para decidir tasas.",
         "fed_rate": "FED Target Upper (DFEDTARU). 0.25% 2008-2015 ZIRP, hoy ~3.75%. Sube para frenar inflación.",
@@ -970,7 +970,7 @@
           "feeds": "P/E trailing del S&P 500 y columna SPX EPS"
         },
         "spx_fwd_eps": {
-          "name": "S&P 500 EPS estimado (WSJ / Birinyi)",
+          "name": "S&P 500 EPS estimado (FactSet)",
           "feeds": "P/E estimado del termómetro"
         },
         "ndx_pe": {

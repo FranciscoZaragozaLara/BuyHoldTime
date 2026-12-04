@@ -3,7 +3,7 @@
 // - Macro (fed_rate, treasury_30y, vix, fear_greed, inflation, core_inflation): último dato de su serie.
 // - Valuación, con las mismas reglas que el termómetro y la pestaña Indicadores:
 //     sp500_price = cierre ^GSPC · pe_ratio = SPX ÷ EPS registrado (spx-eps.ts) ·
-//     fwd_pe_ratio = SPX ÷ EPS estimado WSJ/Birinyi · schiller_pe = CAPE registrado (bt_shiller_daily).
+//     fwd_pe_ratio = SPX ÷ EPS estimado a 12 meses (FactSet) · schiller_pe = CAPE registrado (bt_shiller_daily).
 // - Historias (página /indicators): no se guardan; GET /indicators/:key las deriva al leer con
 //   monthlyLast / peMonthlyHistory (ver indicator.repository.impl.ts), así la serie de Shiller no se mezcla.
 // Las filas mensuales de Shiller (cpi, sp500_dividend, sp500_earnings, rate_gs10) no se tocan.
@@ -33,7 +33,7 @@ export function indicatorStatus(key: string, v: number): string {
     case 'inflation': case 'core_inflation': return v < 2 ? 'Low' : v <= 3 ? 'Normal' : 'High';
     case 'schiller_pe': return v >= 30 ? 'High' : v >= 20 ? 'Normal' : 'Low';
     case 'pe_ratio': return v >= 24 ? 'High' : v >= 20 ? 'Normal' : 'Low';
-    case 'fwd_pe_ratio': return v >= 20.5 ? 'High' : v >= 16 ? 'Normal' : 'Low'; // bandas Birinyi del termómetro
+    case 'fwd_pe_ratio': return v >= 19 ? 'High' : v >= 15 ? 'Normal' : 'Low'; // bandas FWD del termómetro
     default: return 'Normal';
   }
 }

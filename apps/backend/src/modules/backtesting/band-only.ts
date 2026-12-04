@@ -1,10 +1,10 @@
-// Componentes del BHT cuyo valor viene de una fuente con licencia (FWD: P/E estimado del S&P 500 con el EPS de
-// Birinyi publicado por WSJ). El API público manda su banda ("Justo", "Caro"…) y su puntaje, no el número:
+// Componentes del BHT cuyo valor viene de una fuente con licencia (FWD: P/E estimado del S&P 500 con el EPS estimado
+// a 12 meses de FactSet). El API público manda su banda ("Justo", "Caro"…) y su puntaje, no el número:
 // value = null y band = nivel. Mismas bandas que FWD_BANDS del frontend (src/lib/thermoScoring.ts).
 // Ver docs/plan/data-licensing-strategy.md.
 
 /** [límite superior (exclusivo), nivel] en orden; el último cubre el resto. */
-export const FWD_BAND_LIMITS: ReadonlyArray<readonly [number, string]> = [[16, 'Barato'], [20.5, 'Justo'], [23.5, 'Caro'], [25.5, 'Elevado'], [Infinity, 'Extremo']];
+export const FWD_BAND_LIMITS: ReadonlyArray<readonly [number, string]> = [[15, 'Barato'], [19, 'Justo'], [22, 'Caro'], [24, 'Elevado'], [Infinity, 'Extremo']];
 
 export function fwdBand(v: number | null | undefined): string | null {
   if (v == null || !Number.isFinite(v)) return null;

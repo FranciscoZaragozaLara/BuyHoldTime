@@ -20,11 +20,11 @@ describe('thermoScoring', () => {
     expect(capeRiskScore(60)).toBe(100);
     expect(bandScore([[0, 10, 0, 100]], 20)).toBe(100);
   });
-  it('Fwd PE: bandas ×1.07 (16 / 20.5 / 23.5 / 25.5)', () => {
-    expect(fwdRiskScore(16)).toBe(25);
-    expect(fwdRiskScore(20.5)).toBe(50);
-    expect(fwdRiskScore(23.5)).toBe(80);
-    expect(fwdRiskScore(25.5)).toBe(100);
+  it('Fwd PE: bandas 15 / 19 / 22 / 24 (EPS de FactSet, nivel Yardeni)', () => {
+    expect(fwdRiskScore(15)).toBe(25);
+    expect(fwdRiskScore(19)).toBe(50);
+    expect(fwdRiskScore(22)).toBe(80);
+    expect(fwdRiskScore(24)).toBe(100);
   });
   it('etiquetas coherentes con las tablas de bandas del popover', () => {
     const check = (bands: [number, number, string, string, string][], label: (v: number) => string) => {

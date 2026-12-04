@@ -63,7 +63,7 @@ export const DATA_SOURCES: SourceConfig[] = [
   { id: 'shiller_cape', type: 'file', cadence: 'monthly', lateDays: 68, staleDays: 100,
     // p: primer día en que el CAPE registrado usó ese E10 (cuando Shiller lo publicó).
     sql: `SELECT 'E10 (ie_data.xls)' AS series, max(e10_month)::text AS d, (SELECT min(date)::text FROM bt_shiller_daily WHERE e10_month = (SELECT max(e10_month) FROM bt_shiller_daily)) AS p FROM bt_shiller_daily` },
-  // EPS estimado del S&P 500: P/E estimado de Birinyi (tabla de WSJ, viernes) → cron diario de market-sync.
+  // EPS estimado del S&P 500: reporte semanal de FactSet (viernes; respaldo WSJ/Birinyi) → cron diario de market-sync.
   { id: 'spx_fwd_eps', type: 'scraper', cadence: 'weekly', lateDays: 10, staleDays: 21,
     sql: mdMax(null, ['SPX_FWD_EPS']), series: ['SPX_FWD_EPS'] },
   // P/E trailing y estimado del Nasdaq 100 (misma tabla de WSJ) → también el mes actual de QQQ/TQQQ.

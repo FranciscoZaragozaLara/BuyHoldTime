@@ -29,9 +29,16 @@ Fecha: 26-nov-2026. No es opinión legal: antes de cobrar, revisión de un aboga
 
 **Comparación A/B (26-nov-2026, 102 acciones, EPS a ~2 años):** modelo anterior (CAGR 3 años, tope 20 %) 16.9 % de diferencia mediana contra el consenso; modelo con desvanecimiento calibrado 12.8 %; mezcla 60/40 5.1 %. Contra el EPS real (proyecciones 2015–2024) ningún modelo histórico mejora: anterior 23 % a 1 año y 33 % a 2 años, nuevo 25 % y 34 %. La exactitud adicional viene del consenso; el error histórico de los analistas no se pudo medir (sin estimados de años pasados). Ejemplos a ~2 años (consenso / modelo / mezcla): NVDA 16.86 / 17.89 / 17.27, AVGO 27.39 / 16.61 / 23.07, GOOGL 18.32 / 16.17 / 17.46. ASML no tiene trimestres en EDGAR (20-F): sin proyección.
 
+### FactSet (Earnings Insight) — riesgo medio (PDF público con copyright)
+
+- Desde dic-2026 es la fuente de SPX_FWD_EPS (EPS estimado a 12 meses del S&P 500): se lee el P/E forward y el cambio
+  del EPS desde el cierre del trimestre del reporte semanal (`prisma/sync-fwd-eps.ts`). Mismo trato que WSJ: insumo
+  interno del termómetro, en lo público solo la banda del P/E estimado; no se nombra la fuente ni se sirve la serie.
+- Largo plazo: igual que WSJ (licenciar estimados o prescindir del componente).
+
 ### WSJ / Birinyi (Dow Jones) — riesgo medio (muy celosos; detección media)
 
-- Corto plazo: el P/E estimado del S&P 500 y del Nasdaq 100 entra al termómetro como insumo; en lo público mostrar
+- Corto plazo: el P/E estimado del Nasdaq 100 (y el del S&P 500 como respaldo interno, SPX_FWD_PE_WSJ) entra como insumo; en lo público mostrar
   su banda o puntaje, no el número exacto ni el EPS.
 - La amplitud (volumen que sube/baja) son datos genéricos de la bolsa: bajo riesgo. A mediano plazo, calcularla
   con los cierres del universo propio.
@@ -87,7 +94,7 @@ usa solo como insumo de un cálculo propio y la UI muestra el resultado propio, 
   la home, el resumen del BHT, los componentes, el detalle del cálculo y el orbe (sin valor ni historia de valores);
   columna "Fwd PE" de la tabla del CAPE eliminada; el panel de indicadores ya no baja SPX_FWD_EPS / NDX_PE / NDX_FWD_PE.
 - **API:** `GET /api/backtesting/market-data` y `/market-data/live` no sirven al público BAMLH0A0HYM2, BAMLH0A0HYM2EY,
-  SPX_FWD_EPS, NDX_PE ni NDX_FWD_PE (403); sí a la red interna (scripts de backtest, render de Next) o con x-api-key
+  SPX_FWD_EPS, SPX_FWD_PE_WSJ, NDX_PE ni NDX_FWD_PE (403); sí a la red interna (scripts de backtest, render de Next) o con x-api-key
   (`licensed-series.ts`).
 - **CNN:** valor visible con atribución: "Fear & Greed (CNN)", "Fuente: CNN Business"; la marca de fecha del componente
   dice "· CNN".

@@ -10,11 +10,11 @@
       { "lo": 30, "hi": null, "scoreLo": 100, "scoreHi": 100 }
     ],
     "FWD": [
-      { "lo": null, "hi": 16, "scoreLo": 0, "scoreHi": 25 },
-      { "lo": 16, "hi": 20.5, "scoreLo": 25, "scoreHi": 50 },
-      { "lo": 20.5, "hi": 23.5, "scoreLo": 50, "scoreHi": 80 },
-      { "lo": 23.5, "hi": 25.5, "scoreLo": 80, "scoreHi": 100 },
-      { "lo": 25.5, "hi": null, "scoreLo": 100, "scoreHi": 100 }
+      { "lo": null, "hi": 15, "scoreLo": 0, "scoreHi": 25 },
+      { "lo": 15, "hi": 19, "scoreLo": 25, "scoreHi": 50 },
+      { "lo": 19, "hi": 22, "scoreLo": 50, "scoreHi": 80 },
+      { "lo": 22, "hi": 24, "scoreLo": 80, "scoreHi": 100 },
+      { "lo": 24, "hi": null, "scoreLo": 100, "scoreHi": 100 }
     ],
     "RATIO": [
       { "lo": null, "hi": 0.9, "scoreLo": 0, "scoreHi": 20 },

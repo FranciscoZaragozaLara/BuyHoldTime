@@ -9,8 +9,8 @@ export type Seg = [number, number, number, number];
 
 export const CAPE_SEGS: Seg[] = defaultCapeSegs();
 export const PE_SEGS: Seg[] = thermoSegs('PE');
-// P/E estimado (EPS de Birinyi vía WSJ desde nov-2026): bandas ×1.07 respecto a las de Yardeni,
-// cuyo EPS era ~7% mayor, para que barato/justo/caro signifiquen lo mismo.
+// P/E estimado (EPS estimado a 12 meses de FactSet desde dic-2026, mismo nivel que Yardeni): bandas 15 / 19 / 22 / 24.
+// Del 6-nov al 4-dic-2026 el EPS fue el de Birinyi (WSJ, ~7% menor) con bandas ×1.07; esos puntos se reemplazaron.
 export const FWD_SEGS: Seg[] = thermoSegs('FWD');
 export const RATIO_SEGS: Seg[] = thermoSegs('RATIO');
 export const CPI_SEGS: Seg[] = thermoSegs('CPI');

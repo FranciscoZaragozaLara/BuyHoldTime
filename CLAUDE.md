@@ -26,6 +26,9 @@ Plan y estado actual: **`docs/plan/HANDOFF.md`** (léelo antes de empezar una ta
   Reglas en `docs/eps-quarterly-calculation-rules.md`; helpers puros y testeados en `prisma/edgar-duration.ts`
   (conceptos por empresa: net income, EPS, ingresos; Q4 = anual − (Q1+Q2+Q3)).
 - Otros crons (market-sync): L-V 22:05 ET `daily_update.py`, 22:35 ET breadth.
+- EPS estimado del S&P 500 (`SPX_FWD_EPS`, P/E forward del BHT): reporte semanal Earnings Insight de FactSet (`prisma/sync-fwd-eps.ts`,
+  cron diario 07:15 ET; `src/modules/market-data/factset-eps.ts`), en la fecha del reporte. Bandas FWD 15/19/22/24 (nivel Yardeni/FactSet).
+  Respaldo tras 21 días sin reporte: cambio relativo del P/E de Birinyi (WSJ, `SPX_FWD_PE_WSJ`, nunca su nivel, ~5% menor).
 - Resumen diario por correo (`src/modules/digest`): mar–sáb 07:00 ET, sesión anterior, solo usuarios con la casilla de alertas (`DAILY_DIGEST_CRON=off` lo apaga). Vista previa/prueba: `GET /mail/digest/preview`, `POST /mail/digest/test` (x-api-key).
 - **Correos**: todos con el sistema común `src/modules/mail/email-theme.ts` y los principios de `docs/email-design.md`.
 - `snapshots` y `stocks` los llena la app **GuruFocus Scrapper** (repo hermano, misma BD).
