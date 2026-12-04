@@ -72,3 +72,27 @@ export function switchStateAt(dates: string[], px: Num[], days: SwitchDay[], D: 
   }
   return { vol: days[D]?.vol ?? null, on: days[D]?.on ?? true, frac: days[D]?.frac ?? 1, bht: bAt(D), since: events.length ? events[events.length - 1].date : null, cfg: TQQQ_SWITCH_CFG, events };
 }
+
+/**
+ * Ejecución de una operación de la estrategia TQQQ (escaleras con señales de QQQ) en el día k:
+ * - frac: parte en TQQQ de lo operado. Venta: lo que se tenía antes del cierre (día k−1); compra: lo que queda tras el
+ *   cierre (día k). Si el interruptor cambia ese mismo día, la venta sale de lo que se tenía y el resto cambia.
+ * - qqq / tqqq: precios de cierre de ese día (la señal es QQQ; TQQQ sintético antes de 2010).
+ * - pnl: % desde k hasta D de la posición siguiendo el interruptor (el día j rinde con la parte de j−1). En una venta es
+ *   lo que habría hecho lo vendido (negativo = caída evitada).
+ * - pnlQqq / pnlTqqq: cambio de precio de cada instrumento de k a D (referencia).
+ */
+export type TqqqExec = { frac: number; qqq: Num; tqqq: Num; pnl: Num; pnlQqq: Num; pnlTqqq: Num };
+export function tqqqExecAt(qqq: Num[], tqqq: Num[], fracs: number[], k: number, D: number, kind: 'buy' | 'sell'): TqqqExec {
+  const frac = (kind === 'sell' ? fracs[k - 1] : fracs[k]) ?? fracs[k] ?? 1;
+  const chg = (a: Num, b: Num) => (a != null && b != null && a > 0 ? (b / a - 1) * 100 : null);
+  let g: number | null = 1, q = qqq[k], t = tqqq[k];
+  for (let j = k + 1; j <= D && g != null; j++) {
+    const f = fracs[j - 1] ?? 1, qj = qqq[j] ?? q, tj = tqqq[j] ?? t;
+    const rq = q != null && qj != null && q > 0 ? qj / q - 1 : null, rt = t != null && tj != null && t > 0 ? tj / t - 1 : null;
+    const r = f >= 1 ? rt : f <= 0 ? rq : rt != null && rq != null ? f * rt + (1 - f) * rq : null;
+    g = r == null ? null : g * (1 + r);
+    q = qj; t = tj;
+  }
+  return { frac, qqq: qqq[k] ?? null, tqqq: tqqq[k] ?? null, pnl: g == null ? null : (g - 1) * 100, pnlQqq: chg(qqq[k], qqq[D]), pnlTqqq: chg(tqqq[k], tqqq[D]) };
+}

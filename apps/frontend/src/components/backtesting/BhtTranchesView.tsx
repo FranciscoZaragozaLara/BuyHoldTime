@@ -8,6 +8,7 @@ import { getApiBase } from '@/lib/apiBase';
 import { TOKENS } from '@/lib/designTokens';
 import { athColor, athTone } from '@/lib/athDrawdown';
 import { CREDIT_META, creditStatus, MODE_META, pnlColor, SELL_LIGHT, trancheMode, trancheCheckText, TRANCHE_LIGHT, type CreditState, type TrancheCheck, type TrancheLight } from '@/lib/tranches';
+import { execLegs, execPnlTitle, type TqqqExec } from '@/lib/tqqqExec';
 
 /** Ruta de la tabla: VOO, QQQ (con su mezcla 1×/3×) o la estrategia TQQQ (mismas escaleras con señales de QQQ, 100%
  *  TQQQ, con el interruptor de volatilidad). La gráfica solo tiene rutas VOO y QQQ. */
@@ -26,7 +27,9 @@ const CHEAP_NOTE = {
 /** Color del interruptor de volatilidad (igual que su aviso y Drawdowns). */
 const SWITCH_COLOR = '#d946ef';
 type Rule = 'half' | 'extraVote';
-type Tranche = { id: string; weight: number; size: number; lev3x: number; status: 'fired' | 'today' | 'pending'; date: string | null; price: number | null; backup?: boolean; checks: TrancheCheck[]; pnl?: number | null; pnlMix?: number | null };
+type Tranche = { id: string; weight: number; size: number; lev3x: number; status: 'fired' | 'today' | 'pending'; date: string | null; price: number | null; backup?: boolean; checks: TrancheCheck[]; pnl?: number | null; pnlMix?: number | null; exec?: TqqqExec | null };
+/** Ruta TQQQ (backend withTqqqExec): parte en TQQQ hoy, apalancamiento y rendimiento ponderado siguiendo el interruptor. */
+type ExecSummary = { frac: number; leverage: number; pnl: number | null };
 type Result = {
   date: string; route: ChartRoute; light: TrancheLight;
   episode: null | { start: string; peakDate: string; peak: number; price: number; dd: number; ddMax: number; minDate: string; min: number; days: number; peakDays?: number; sectorOnly: boolean; spDd: number | null; ndxDd: number | null };
@@ -46,6 +49,7 @@ type Result = {
   tranches: Tranche[]; deployed: number; leverage: number; avgPrice: number | null; captured: number | null; pnl?: number | null; pnlMix?: number | null;
   /** Fecha anterior al inicio real de TQQQ (11-feb-2010): la mezcla 1×/3× usa TQQQ sintético. */
   tqqqSynthetic?: boolean;
+  execSummary?: ExecSummary;
 };
 type Sell = {
   date: string; active: boolean; light: 'gray' | 'amber' | 'orange' | 'red';
@@ -53,16 +57,18 @@ type Sell = {
   lastCycle: null | { start: string; end: string };
   today: { price: number | null; bht: number | null; hi20: number | null; fromHi20: number | null; sma50: number | null; sma200: number | null; below200days: number; deathCross: boolean; weak: boolean; credit?: CreditState };
   creditCycle?: boolean;
-  tranches: Array<{ id: string; weight: number; from3x: number; status: 'fired' | 'today' | 'pending'; date: string | null; price: number | null; pnl: number | null; checks: TrancheCheck[] }>;
+  tranches: Array<{ id: string; weight: number; from3x: number; status: 'fired' | 'today' | 'pending'; date: string | null; price: number | null; pnl: number | null; checks: TrancheCheck[]; exec?: TqqqExec | null }>;
   sold: number; leverage: number; avgPrice: number | null; pnl: number | null;
+  execSummary?: ExecSummary;
 };
+type NetEvent = { date: string; rule: string; pct: number; price: number; exec?: TqqqExec | null };
 type NetCheck = { key: string; ok: boolean; value?: number | string | null; need?: number | string | null };
 type Net = {
   date: string; cashPct: number; netBoughtPct: number; lastSale: string | null; corrected: boolean; active: boolean;
   rules: Record<'Bv' | 'Ds' | 'R1e', { target: number; checks: NetCheck[] }>;
-  events: Array<{ date: string; rule: string; pct: number; price: number }>;
+  events: NetEvent[];
   /** Compras del ciclo vigente (vacío si el ciclo ya se cerró) y fecha de cierre del último ciclo. */
-  cycleEvents?: Array<{ date: string; rule: string; pct: number; price: number }>;
+  cycleEvents?: NetEvent[];
   cycleClosedAt?: string | null;
 };
 type Both = Partial<Record<Rule, Result | null>> & { sell?: Sell | null; net?: Net | null; tqqqSwitch?: SwitchState };
@@ -87,6 +93,14 @@ const pct = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${(Nu
 const PnL = ({ v, title, bare, label }: { v: number; title: string; bare?: boolean; label?: string }) => (
   <span className={`font-bold ${bare ? '' : 'ml-1.5 px-1 rounded'}`} style={{ color: pnlColor(v), backgroundColor: bare ? undefined : `${pnlColor(v)}1a` }} title={title}>{label ?? pct(v)}</span>
 );
+/** Ruta TQQQ: precios de la operación, primero lo operado (½ si fue mitad y mitad) y después la otra pata, atenuada. */
+const ExecPrices = ({ e }: { e: TqqqExec }) => (
+  <>{execLegs(e).map((l, i) => (
+    <span key={l.name} className={l.share > 0 ? '' : 'font-normal text-slate-500'}>{i > 0 ? ' · ' : ' @ '}{l.share > 0 && l.share < 1 ? '½ ' : ''}{l.name} {money(l.price)}</span>
+  ))}</>
+);
+/** Instrumento operado con el color del interruptor (TQQQ verde, QQQ fucsia, mitad y mitad ámbar). */
+const ExecInstr = ({ frac }: { frac: number }) => <span style={{ color: mixColor(frac) }}>{mixLabel(frac)}</span>;
 const Mark = ({ ok }: { ok: boolean }) => <span className={`font-bold ${ok ? 'text-favorable-300' : 'text-slate-500'}`}>{ok ? '✓' : '✗'}</span>;
 
 const T = {
@@ -323,10 +337,10 @@ export default function BhtTranchesView({ date, locale, initialRoute = 'qqq', ch
                   <tr key={x.id} className={`border-b border-slate-800/60 align-top ${x.status === 'today' ? 'bg-favorable-500/10' : ''}`}>
                     <td className="py-0.5 whitespace-nowrap"><Tick on={x.status !== 'pending'} /><span className="font-bold text-slate-100">{x.id}</span> <span className="text-slate-400 font-sans">{t.names[x.id]}</span></td>
                     <td className="text-right text-slate-300">{(x.weight * 100).toFixed(0)}%</td>
-                    <td className="text-right text-slate-400 px-2 whitespace-nowrap">{route === 'tqqq' ? three : `${Math.round((1 - x.lev3x) * 100)}/${Math.round(x.lev3x * 100)}`}</td>
+                    <td className="text-right text-slate-400 px-2 whitespace-nowrap">{route === 'tqqq' ? (x.exec ? <ExecInstr frac={x.exec.frac} /> : three) : `${Math.round((1 - x.lev3x) * 100)}/${Math.round(x.lev3x * 100)}`}</td>
                     <td className="text-slate-300">
                       {x.status !== 'pending' ? (
-                        <span className="text-favorable-300 font-bold">{x.status === 'today' ? t.today : t.fired} {x.date} @ {money(x.price)}{x.pnl != null && <PnL v={x.pnl} title={t.pnlTitle} />}{x.pnlMix != null && x.lev3x > 0 && <span className="font-normal text-slate-400"> · {t.mix.toLowerCase()} <PnL v={x.pnlMix} title={t.pnlMixTitle} bare /></span>}{x.size < 1 && <span className="font-normal text-caution-300"> · {t.halfSize}</span>}{x.backup && <span className="font-normal text-slate-400"> · {t.backup}</span>}</span>
+                        <span className="text-favorable-300 font-bold">{x.status === 'today' ? t.today : t.fired} {x.date}{x.exec ? <><ExecPrices e={x.exec} />{x.exec.pnl != null && <PnL v={x.exec.pnl} title={execPnlTitle(x.exec, 'buy', locale)} />}</> : <> @ {money(x.price)}{x.pnl != null && <PnL v={x.pnl} title={t.pnlTitle} />}</>}{!x.exec && x.pnlMix != null && x.lev3x > 0 && <span className="font-normal text-slate-400"> · {t.mix.toLowerCase()} <PnL v={x.pnlMix} title={t.pnlMixTitle} bare /></span>}{x.size < 1 && <span className="font-normal text-caution-300"> · {t.halfSize}</span>}{x.backup && <span className="font-normal text-slate-400"> · {t.backup}</span>}</span>
                       ) : !r.episode ? <span className="text-slate-600">—</span> : (
                         <span className="text-slate-400">{t.pending}: {missing.map((c) => trancheCheckText(c, locale)).join(' · ') || '—'}</span>
                       )}
@@ -351,8 +365,12 @@ export default function BhtTranchesView({ date, locale, initialRoute = 'qqq', ch
             </tbody>
           </table>
           <div className="font-mono text-slate-300">
-            {t.deployed} <span className="font-bold text-slate-100">{(r.deployed * 100).toFixed(1)}%</span> · {t.lev} <span className="font-bold" style={{ color: r.leverage > 1 ? TOKENS.elevated : undefined }}>{r.leverage.toFixed(2)}x</span>
-            {r.avgPrice != null && <> · {t.avg} {money(r.avgPrice)}</>}{r.pnl != null && <> · {t.pnlTotal} <PnL v={r.pnl} title={t.pnlTitle} bare />{r.pnlMix != null && r.leverage !== r.deployed && <> ({t.mix.toLowerCase()} <PnL v={r.pnlMix} title={t.pnlMixTitle} bare />)</>}</>}{r.captured != null && <> · <span className="text-favorable-300">{r.captured.toFixed(0)}%</span> {t.captured}</>}
+            {t.deployed} <span className="font-bold text-slate-100">{(r.deployed * 100).toFixed(1)}%</span> · {t.lev} <span className="font-bold" style={{ color: (r.execSummary?.leverage ?? r.leverage) > 1 ? TOKENS.elevated : undefined }}>{(r.execSummary?.leverage ?? r.leverage).toFixed(2)}x</span>
+            {r.execSummary ? (
+              <>{r.avgPrice != null && <> · {es ? 'precio promedio de la señal (QQQ)' : 'average signal price (QQQ)'} {money(r.avgPrice)}</>}{r.execSummary.pnl != null && <> · {t.pnlTotal} <PnL v={r.execSummary.pnl} title={es ? 'Rendimiento ponderado de las compras siguiendo el interruptor' : 'Weighted return of the buys following the switch'} bare /></>}</>
+            ) : (
+            <>{r.avgPrice != null && <> · {t.avg} {money(r.avgPrice)}</>}{r.pnl != null && <> · {t.pnlTotal} <PnL v={r.pnl} title={t.pnlTitle} bare />{r.pnlMix != null && r.leverage !== r.deployed && <> ({t.mix.toLowerCase()} <PnL v={r.pnlMix} title={t.pnlMixTitle} bare />)</>}</>}</>
+            )}{r.captured != null && <> · <span className="text-favorable-300">{r.captured.toFixed(0)}%</span> {t.captured}</>}
           </div>
           <NetFooter net={both?.net} es={es} />
           <div className="text-[10px] text-slate-500 leading-snug">{t.note}</div>
@@ -471,10 +489,10 @@ function SellView({ sell, es, t, one, three, fresh }: { sell: Sell; es: boolean;
               <tr key={x.id} className="border-b border-slate-800/60 align-top" style={x.status === 'today' ? { backgroundColor: `${MODE_META.sell.color}1a` } : undefined}>
                 <td className="py-0.5 whitespace-nowrap"><Tick on={x.status !== 'pending'} /><span className="font-bold text-slate-100">{x.id}</span> <span className="text-slate-400 font-sans">{names[x.id]?.[es ? 0 : 1]}</span></td>
                 <td className="text-right text-slate-300">{(x.weight * 100).toFixed(0)}%</td>
-                <td className="text-right text-slate-500 px-2">{three === one ? three : `${three} → ${one}`}</td>
+                <td className="text-right text-slate-500 px-2">{x.exec ? <ExecInstr frac={x.exec.frac} /> : three === one ? three : `${three} → ${one}`}</td>
                 <td className="text-slate-300">
                   {x.status !== 'pending' ? (
-                    <span className="font-bold" style={{ color: MODE_META.sell.color }}>{x.status === 'today' ? t.today : t.soldOn} {x.date} @ {money(x.price)}{x.pnl != null && <PnL v={-x.pnl} title={t.sinceSale} label={pct(x.pnl)} />}</span>
+                    <span className="font-bold" style={{ color: MODE_META.sell.color }}>{x.status === 'today' ? t.today : t.soldOn} {x.date}{x.exec ? <><ExecPrices e={x.exec} />{x.exec.pnl != null && <PnL v={-x.exec.pnl} title={execPnlTitle(x.exec, 'sell', es ? 'es' : 'en')} label={pct(x.exec.pnl)} />}</> : <> @ {money(x.price)}{x.pnl != null && <PnL v={-x.pnl} title={t.sinceSale} label={pct(x.pnl)} />}</>}</span>
                   ) : !sell.cycle ? <span className="text-slate-600">—</span> : (
                     <span className="text-slate-400">{t.pending}: {missing.map((c) => trancheCheckText(c, es ? 'es' : 'en')).join(' · ') || '—'}</span>
                   )}
@@ -485,8 +503,9 @@ function SellView({ sell, es, t, one, three, fresh }: { sell: Sell; es: boolean;
         </tbody>
       </table>
       <div className="font-mono text-slate-300">
-        {t.sold} <span className="font-bold text-slate-100">{(sell.sold * 100).toFixed(0)}%</span> · {t.left} <span className="font-bold">{sell.leverage.toFixed(2)}x</span>
-        {sell.avgPrice != null && <> · {t.avgSell} {money(sell.avgPrice)}</>}{sell.pnl != null && <> · {pct(sell.pnl)} {t.sinceSale}</>}
+        {t.sold} <span className="font-bold text-slate-100">{(sell.sold * 100).toFixed(0)}%</span> · {t.left} <span className="font-bold">{(sell.execSummary?.leverage ?? sell.leverage).toFixed(2)}x</span>
+        {sell.avgPrice != null && <> · {sell.execSummary ? (es ? 'precio promedio de la señal (QQQ)' : 'average signal price (QQQ)') : t.avgSell} {money(sell.avgPrice)}</>}
+        {sell.execSummary ? (sell.execSummary.pnl != null && <> · <span title={es ? 'Lo que habría hecho lo vendido, ponderado, siguiendo el interruptor (negativo = caída evitada)' : 'What the sold part would have done, weighted, following the switch (negative = drawdown avoided)'}>{pct(sell.execSummary.pnl)} {t.sinceSale}</span></>) : sell.pnl != null && <> · {pct(sell.pnl)} {t.sinceSale}</>}
       </div>
       <div className="text-[10px] text-slate-500 leading-snug">{t.sellNote}</div>
     </div>
@@ -537,14 +556,17 @@ function NetRows({ net, es, money, instr }: { net: Net; es: boolean; money: (v: 
         const fired = recent.filter((e) => e.rule === id);
         const missing = r.checks.filter((c) => !c.ok);
         const today = fired.some((e) => e.date === net.date);
+        const lastExec = fired.length ? fired[fired.length - 1].exec : null;
         return (
           <tr key={id} className={`border-b border-slate-800/60 align-top ${today ? 'bg-favorable-500/10' : ''}`}>
             <td className="py-0.5 whitespace-nowrap"><Tick on={fired.length > 0} /><span className="font-bold" style={{ color: NET_RULE_COLOR[id] }}>R</span> <span className="text-slate-400 font-sans">{es ? NET_NAMES[id][0] : NET_NAMES[id][1]}</span></td>
             <td className="text-right text-slate-300 whitespace-nowrap" title={NET_NAMES[id][2]}>{weights[id]}</td>
-            <td className="text-right text-slate-400 px-2 whitespace-nowrap">{instr ?? '100/0'}</td>
+            <td className="text-right text-slate-400 px-2 whitespace-nowrap">{lastExec ? <ExecInstr frac={lastExec.frac} /> : instr ?? '100/0'}</td>
             <td className="text-slate-300">
               {fired.length > 0 && (
-                <span className="text-favorable-300 font-bold">{fired.map((e) => `${e.date === net.date ? (es ? 'Hoy' : 'Today') : (es ? 'Disparado' : 'Fired')} ${e.date} @ ${money(e.price)} (R${e.pct})`).join(' · ')}</span>
+                <span className="text-favorable-300 font-bold">{fired.map((e, i) => (
+                  <span key={e.date + e.pct}>{i > 0 && ' · '}{e.date === net.date ? (es ? 'Hoy' : 'Today') : (es ? 'Disparado' : 'Fired')} {e.date}{e.exec ? <ExecPrices e={e.exec} /> : <> @ {money(e.price)}</>} (R{e.pct}){e.exec?.pnl != null && <PnL v={e.exec.pnl} title={execPnlTitle(e.exec, 'buy', es ? 'es' : 'en')} />}</span>
+                ))}</span>
               )}
               {fired.length === 0 && r.target > 0 && net.active && <span className="text-favorable-300 font-bold">{es ? 'Cumple hoy' : 'Met today'}: {es ? 'objetivo' : 'target'} {(r.target * 100).toFixed(0)}%</span>}
               {fired.length === 0 && !(r.target > 0) && (

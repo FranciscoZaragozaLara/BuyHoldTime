@@ -1,5 +1,35 @@
-import { switchStateAt, volSwitch, TQQQ_SWITCH_CFG } from './tqqq-switch';
+import { switchStateAt, tqqqExecAt, volSwitch, TQQQ_SWITCH_CFG } from './tqqq-switch';
 import { systemSince } from './reentry';
+
+describe('tqqqExecAt (ejecución de cada operación de la estrategia TQQQ)', () => {
+  const qqq = [100, 110, 99, 99, 108.9];
+  const tqqq = [10, 13, 9.1, 9.1, 11.83];
+  // Días 0–1 en TQQQ, 2–3 en QQQ (el interruptor se apagó al cierre del día 2), día 4 de vuelta en TQQQ.
+  const fracs = [1, 1, 0, 0, 1];
+  it('venta: sale de lo que se tenía antes del cierre; el «desde la venta» sigue al interruptor', () => {
+    // Venta al cierre del día 2 (el mismo día que el interruptor pasa a QQQ): se vendió TQQQ.
+    const e = tqqqExecAt(qqq, tqqq, fracs, 2, 4, 'sell');
+    expect(e).toMatchObject({ frac: 1, qqq: 99, tqqq: 9.1 });
+    // De 2 a 4 la posición estaba en QQQ (días 3 y 4 rinden con la parte de 2 y 3): 99 → 108.9 = +10%, no el +30% de TQQQ.
+    expect(e.pnl).toBeCloseTo(10, 6);
+    expect(e.pnlTqqq).toBeCloseTo(30, 6);
+    expect(e.pnlQqq).toBeCloseTo(10, 6);
+  });
+  it('compra: entra en lo que queda tras el cierre y encadena los tramos de cada instrumento', () => {
+    const e = tqqqExecAt(qqq, tqqq, fracs, 0, 4, 'buy');
+    expect(e.frac).toBe(1);
+    // TQQQ días 1–2 (10 → 9.1), QQQ días 3–4 (99 → 108.9): 0.91 × 1.1 − 1
+    expect(e.pnl).toBeCloseTo((0.91 * 1.1 - 1) * 100, 6);
+    expect(tqqqExecAt(qqq, tqqq, fracs, 2, 4, 'buy').frac).toBe(0);
+  });
+  it('mitad y mitad pondera los dos rendimientos; sin precio de TQQQ no inventa el rendimiento', () => {
+    const e = tqqqExecAt([100, 110], [10, 13], [0.5, 0.5], 0, 1, 'buy');
+    expect(e.frac).toBe(0.5);
+    expect(e.pnl).toBeCloseTo(0.5 * 30 + 0.5 * 10, 6);
+    expect(tqqqExecAt([100, 110], [null, null], [1, 1], 0, 1, 'buy').pnl).toBeNull();
+    expect(tqqqExecAt([100, 110], [10, 13], [1, 1], 1, 1, 'sell').pnl).toBe(0);
+  });
+});
 
 /** Precio con rendimientos diarios alternos ±a (volatilidad anual ≈ a·√252). */
 const path = (n: number, a: (k: number) => number) => { const p = [100]; for (let k = 1; k < n; k++) p.push(p[k - 1] * (1 + (k % 2 ? 1 : -1) * a(k))); return p; };

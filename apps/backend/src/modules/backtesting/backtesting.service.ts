@@ -10,7 +10,7 @@ import { fwdReturn, monthlyPartsFromDaily } from './bht-forward';
 import { computeBhtStrategy, type Instrument as StrategyInstrument, type SampleWindow, type StrategySeries } from './bht-strategy';
 import { computeBhtDrawdowns } from './bht-drawdowns';
 import { NET_RULE, computeReentry, simulateReentry, systemSince, type SystemSince, type SystemSwitch } from './reentry';
-import { CHEAP_WARNING, switchStateAt, volSwitch, type SwitchDay } from './tqqq-switch';
+import { CHEAP_WARNING, switchStateAt, tqqqExecAt, volSwitch, type SwitchDay } from './tqqq-switch';
 import { bhtBandForward, cagrOf, meanOf, monthlyReturns, windowCagr } from './compound-reference';
 import { dayQuote } from './day-quotes';
 import { computeSellTranches, computeTranches, loadTrancheSeries, prepareTranches, t1NearStreaks, type PreparedTranches, type SectorRule, type SellEvent, type BuyEvent, type T1NearEvent, type TrancheRoute, type TrancheSeries, type TranchesResult } from './tranches';
@@ -984,9 +984,50 @@ export class BacktestingService {
     if (instrument === 'tqqq') {
       let D = -1;
       for (let k = P.s.dates.length - 1; k >= 0; k--) if (P.s.dates[k] <= date) { D = k; break; }
-      if (D >= 0) out.tqqqSwitch = { ...switchStateAt(P.s.dates, P.qqq, this.switchDays(P), D, P.s.bht ?? []), warning: CHEAP_WARNING };
+      if (D >= 0) {
+        const days = this.switchDays(P);
+        out.tqqqSwitch = { ...switchStateAt(P.s.dates, P.qqq, days, D, P.s.bht ?? []), warning: CHEAP_WARNING };
+        this.withTqqqExec(out, P, days.map((d) => d.frac), D);
+      }
     }
     return out.half === null && out.extraVote === null ? { error: 'not found' } : out;
+  }
+
+  /**
+   * Ruta TQQQ: las escaleras deciden con QQQ, pero lo operado es TQQQ, QQQ o mitad y mitad según el interruptor de ese día.
+   * Agrega a cada operación disparada (compras T0–T4, ventas V1–V5, red R%) su `exec` (tqqqExecAt: instrumento, precios de
+   * QQQ y TQQQ, rendimiento hasta la fecha siguiendo el interruptor) y a cada escalera `execSummary` (parte en TQQQ hoy,
+   * apalancamiento y rendimiento ponderado). Copia los resultados: los originales están en caché.
+   */
+  private withTqqqExec(out: Record<string, any>, P: PreparedTranches, fracs: number[], D: number) {
+    const idx = new Map(P.s.dates.map((d, k) => [d, k] as const));
+    const tq = P.s.tqqqExt ?? P.s.tqqq ?? [];
+    const exec = (date: string | null, kind: 'buy' | 'sell') => {
+      const k = date ? idx.get(date) : undefined;
+      return k == null || k > D ? null : tqqqExecAt(P.qqq, tq, fracs, k, D, kind);
+    };
+    const fracNow = fracs[D] ?? 1, lev = 1 + 2 * fracNow;
+    const wavg = (rows: Array<{ w: number; pnl: number | null }>) => {
+      let s = 0, n = 0;
+      for (const r of rows) if (r.pnl != null && r.w > 0) { s += r.w * r.pnl; n += r.w; }
+      return n > 0 ? s / n : null;
+    };
+    for (const rule of ['half', 'extraVote'] as const) {
+      const res = out[rule];
+      if (!res) continue;
+      const tranches = res.tranches.map((t: any) => (t.status === 'pending' ? t : { ...t, exec: exec(t.date, 'buy') }));
+      const pnl = wavg(tranches.filter((t: any) => t.exec).map((t: any) => ({ w: t.weight * t.size, pnl: t.exec.pnl })));
+      out[rule] = { ...res, tranches, execSummary: { frac: fracNow, leverage: res.deployed * lev, pnl } };
+    }
+    if (out.sell) {
+      const tranches = out.sell.tranches.map((t: any) => (t.status === 'pending' ? t : { ...t, exec: exec(t.date, 'sell') }));
+      const pnl = wavg(tranches.filter((t: any) => t.exec).map((t: any) => ({ w: t.weight, pnl: t.exec.pnl })));
+      out.sell = { ...out.sell, tranches, execSummary: { frac: fracNow, leverage: out.sell.sold < 1 ? lev : 0, pnl } };
+    }
+    if (out.net) {
+      const withExec = (e: any) => ({ ...e, exec: exec(e.date, 'buy') });
+      out.net = { ...out.net, events: out.net.events.map(withExec), ...(out.net.cycleEvents ? { cycleEvents: out.net.cycleEvents.map(withExec) } : {}) };
+    }
   }
 
   /** TQQQ real y, antes de su inicio, sintético (tqqq-synthetic.ts), alineado a las fechas de la serie de estrategia. */
