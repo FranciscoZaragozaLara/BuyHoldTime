@@ -13,8 +13,30 @@ docker build -f apps/frontend/Dockerfile -t bht-frontend .
 
 ## 1. Preparar el VPS
 1. Crea un VPS con la plantilla **Ubuntu + Docker** de Hostinger.
-2. En el DNS de tu dominio, registro **A** → IP del VPS.
+2. En el DNS de tu dominio, registro **A** `@` → IP del VPS y **CNAME** `www` → `@` (el compose redirige www al dominio).
 3. Abre 80 y 443 en el firewall del VPS.
+
+### Traefik existente (VPS con otros sitios)
+Si el VPS ya tiene un Traefik que publica 80/443 para otros sitios, este proyecto no levanta el suyo: se agrega
+`docker-compose.shared-traefik.yml`, que conecta solo el frontend a la red de ese Traefik (Postgres y la API siguen en
+la red interna). Los routers se llaman `buyholdtime` y `buyholdtime-www` para no chocar con los de otros sitios.
+
+Averigua en el VPS la red, el entrypoint HTTPS y el resolver de certificados del Traefik existente:
+```bash
+docker ps --format '{{.Names}}\t{{.Image}}' | grep -i traefik                      # nombre del contenedor
+docker inspect <traefik> --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}'   # → TRAEFIK_NETWORK
+docker inspect <traefik> --format '{{json .Config.Cmd}}' | tr ',' '\n' | grep -E 'entrypoints\.|certificatesresolvers\.'
+# Si no hay flags, la configuración está en un archivo (traefik.yml/.toml): busca entryPoints y certificatesResolvers
+docker inspect <traefik> --format '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{"\n"}}{{end}}'
+```
+Ponlos en `.env.production` (`TRAEFIK_NETWORK`, `TRAEFIK_ENTRYPOINT` = el de 443, `TRAEFIK_CERTRESOLVER`) y usa en
+todos los comandos de esta guía los dos archivos:
+```bash
+dc() { docker compose --env-file .env.production -f docker-compose.prod.yml -f docker-compose.shared-traefik.yml "$@"; }
+dc config --services        # no debe listar «router»
+```
+`ACME_EMAIL` ya no hace falta (los certificados los emite el Traefik existente). Si ese Traefik no redirige HTTP → HTTPS
+en su entrypoint de 80, las visitas por http:// darán 404: agrega la redirección en su configuración.
 
 ## 2. Código
 ```bash

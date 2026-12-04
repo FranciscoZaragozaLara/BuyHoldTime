@@ -1,0 +1,15 @@
+# VPS con un Traefik que ya sirve otros sitios (publica 80/443 y emite los certificados):
+#   docker compose --env-file .env.production -f docker-compose.prod.yml -f docker-compose.shared-traefik.yml up -d --build
+# - No levanta el Traefik de este proyecto (chocaría con los puertos 80/443 del existente).
+# - La red «edge» pasa a ser la red externa del Traefik existente (TRAEFIK_NETWORK): solo el frontend se une a ella;
+#   Postgres y la API siguen en la red interna.
+# - Las etiquetas del frontend (docker-compose.prod.yml) usan TRAEFIK_NETWORK, TRAEFIK_ENTRYPOINT y TRAEFIK_CERTRESOLVER.
+# Ver docs/DEPLOY-HOSTINGER.md, «Traefik existente».
+services:
+  router:
+    profiles: ["own-traefik"]
+
+networks:
+  edge:
+    external: true
+    name: ${TRAEFIK_NETWORK:?define TRAEFIK_NETWORK (red del Traefik existente)}

@@ -1,6 +1,8 @@
 # Producción (VPS Hostinger):
 #   docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
 # Solo Traefik publica puertos (80/443). Postgres y la API quedan en la red interna.
+# Si el VPS ya tiene un Traefik con otros sitios, agrega -f docker-compose.shared-traefik.yml (no levanta este Traefik
+# y conecta el frontend a la red del existente). Ver docs/DEPLOY-HOSTINGER.md.
 name: buyholdtime
 
 services:
@@ -146,6 +148,9 @@ services:
         NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET:-}
         NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID:-}
         NEXT_PUBLIC_FIREBASE_APP_ID: ${NEXT_PUBLIC_FIREBASE_APP_ID:-}
+        # Aviso legal (src/lib/legal.ts): sin valores, la página usa una redacción neutra.
+        NEXT_PUBLIC_LEGAL_JURISDICTION: ${NEXT_PUBLIC_LEGAL_JURISDICTION:-}
+        NEXT_PUBLIC_LEGAL_CONTACT_EMAIL: ${NEXT_PUBLIC_LEGAL_CONTACT_EMAIL:-}
     restart: unless-stopped
     depends_on:
       backend:
@@ -153,13 +158,25 @@ services:
     environment:
       BACKEND_INTERNAL_URL: http://backend:4000
       REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}
+    # Nombres únicos (buyholdtime*) para no chocar con los routers de otros sitios en un Traefik compartido. Con el Traefik
+    # de este compose valen los valores por defecto; con uno existente, TRAEFIK_NETWORK / _ENTRYPOINT / _CERTRESOLVER.
     labels:
       - "traefik.enable=true"
-      - "traefik.docker.network=buyholdtime_edge"
-      - "traefik.http.routers.frontend.rule=Host(`${DOMAIN}`)"
-      - "traefik.http.routers.frontend.entrypoints=websecure"
-      - "traefik.http.routers.frontend.tls.certresolver=le"
-      - "traefik.http.services.frontend.loadbalancer.server.port=3000"
+      - "traefik.docker.network=${TRAEFIK_NETWORK:-buyholdtime_edge}"
+      - "traefik.http.routers.buyholdtime.rule=Host(`${DOMAIN}`)"
+      - "traefik.http.routers.buyholdtime.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}"
+      - "traefik.http.routers.buyholdtime.tls.certresolver=${TRAEFIK_CERTRESOLVER:-le}"
+      - "traefik.http.routers.buyholdtime.service=buyholdtime"
+      - "traefik.http.services.buyholdtime.loadbalancer.server.port=3000"
+      # www.dominio → dominio (301), con su propio certificado.
+      - "traefik.http.routers.buyholdtime-www.rule=Host(`www.${DOMAIN}`)"
+      - "traefik.http.routers.buyholdtime-www.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}"
+      - "traefik.http.routers.buyholdtime-www.tls.certresolver=${TRAEFIK_CERTRESOLVER:-le}"
+      - "traefik.http.routers.buyholdtime-www.middlewares=buyholdtime-www-redirect"
+      - "traefik.http.routers.buyholdtime-www.service=buyholdtime"
+      - "traefik.http.middlewares.buyholdtime-www-redirect.redirectregex.regex=^https?://www\\.(.+)"
+      - "traefik.http.middlewares.buyholdtime-www-redirect.redirectregex.replacement=https://$${1}"
+      - "traefik.http.middlewares.buyholdtime-www-redirect.redirectregex.permanent=true"
     networks: [edge, internal]
 
 networks:
