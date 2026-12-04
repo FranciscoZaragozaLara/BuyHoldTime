@@ -16,7 +16,8 @@ services:
       - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
       - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
       - "--entrypoints.websecure.address=:443"
-      - "--certificatesresolvers.le.acme.email=${ACME_EMAIL:?define ACME_EMAIL}"
+      # Compose interpola este servicio aunque no arranque (Traefik compartido): sin ACME_EMAIL, admin@DOMAIN.
+      - "--certificatesresolvers.le.acme.email=${ACME_EMAIL:-admin@${DOMAIN}}"
       - "--certificatesresolvers.le.acme.storage=/letsencrypt/acme.json"
       - "--certificatesresolvers.le.acme.httpchallenge.entrypoint=web"
     ports:
