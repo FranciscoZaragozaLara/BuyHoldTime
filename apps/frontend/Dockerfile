@@ -14,7 +14,7 @@ COPY apps/frontend apps/frontend
 COPY packages/bht-bands packages/bht-bands
 
 # NEXT_PUBLIC_* y el destino del proxy /backend se fijan al compilar.
-ARG BACKEND_INTERNAL_URL=http://backend:4000
+ARG BACKEND_INTERNAL_URL=http://bht-backend:4000
 ARG NEXT_PUBLIC_SITE_URL
 ARG NEXT_PUBLIC_API_URL
 ARG NEXT_PUBLIC_FIREBASE_API_KEY

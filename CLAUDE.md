@@ -17,7 +17,7 @@ Plan y estado actual: **`docs/plan/HANDOFF.md`** (léelo antes de empezar una ta
 - Scripts Python (backtests): venv nativo con **Python 3.11** (la imagen Docker usa 3.11 vía uv; `soupsieve==4.1` exige ≥3.11.5).
 - Stack de producción (`docker-compose.prod.yml`, Traefik + DB propia) **solo para validar antes de deploy**:
   `dc() { docker compose --env-file .env.production -f docker-compose.prod.yml "$@"; }` (en zsh no usar `$DC`).
-  Backend del compose: contenedor `buyholdtime-backend-1`, workdir `/repo/apps/backend`. Recompilar frontend: `dc up -d --build frontend`.
+  Backend del compose: contenedor `buyholdtime-backend-1`, workdir `/repo/apps/backend`. Recompilar frontend: `dc up -d --build bht-frontend`.
 - No tener dos backends con crons activos a la vez: `TICKER_SYNC_CRON=off`, `EDGAR_SYNC_CRON=off` en el que no se use.
 
 ## Datos y crons

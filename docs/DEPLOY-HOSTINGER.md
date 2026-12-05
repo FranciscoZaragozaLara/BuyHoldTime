@@ -19,7 +19,9 @@ docker build -f apps/frontend/Dockerfile -t bht-frontend .
 ### Traefik existente (VPS con otros sitios)
 Si el VPS ya tiene un Traefik que publica 80/443 para otros sitios, este proyecto no levanta el suyo: se agrega
 `docker-compose.shared-traefik.yml`, que conecta solo el frontend a la red de ese Traefik (Postgres y la API siguen en
-la red interna). Los routers se llaman `buyholdtime` y `buyholdtime-www` para no chocar con los de otros sitios.
+la red interna). Los routers se llaman `buyholdtime` y `buyholdtime-www` para no chocar con los de otros sitios, y el
+servicio del frontend es `bht-frontend` (su nombre queda como alias en la red compartida) y llama a la API por
+`bht-backend`: así no se cruza con otros contenedores `frontend`/`backend` de la misma red.
 
 Averigua en el VPS la red, el entrypoint HTTPS y el resolver de certificados del Traefik existente:
 ```bash
@@ -99,9 +101,9 @@ a Backblaze B2 / S3, o `rsync` a tu Mac) con un cron del host.
 **Restaurar** (reemplaza la base; primero un respaldo de lo actual):
 ```bash
 dc exec db-backup sh /opt/db-backup.sh once
-dc stop backend frontend
+dc stop backend bht-frontend
 dc exec db-backup sh -c 'dropdb buyholdtime && createdb buyholdtime && pg_restore --no-owner -d buyholdtime /backups/daily/ARCHIVO.dump'
-dc start backend frontend
+dc start backend bht-frontend
 ```
 
 ## Monitoreo y alertas

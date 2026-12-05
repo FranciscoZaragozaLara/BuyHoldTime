@@ -89,7 +89,7 @@ services:
       FRED_API_KEY: ${FRED_API_KEY:-}
       FMP_API_KEY: ${FMP_API_KEY:-}
       # Invalidación de la caché del frontend al terminar cada sincronización (opcional; vacío = desactivado).
-      FRONTEND_REVALIDATE_URL: http://frontend:3000/api/revalidate
+      FRONTEND_REVALIDATE_URL: http://bht-frontend:3000/api/revalidate
       REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}
       GURUFOCUS_API_URL: ${GURUFOCUS_API_URL:-}
       GURUFOCUS_API_KEY: ${GURUFOCUS_API_KEY:-}
@@ -133,14 +133,20 @@ services:
       timeout: 10s
       retries: 5
       start_period: 90s
-    networks: [internal]
+    # Nombre único en la red interna: el frontend también está en la red de Traefik, donde en un VPS compartido puede
+    # haber otro contenedor llamado «backend» (y «backend» resolvería a cualquiera de los dos).
+    networks:
+      internal:
+        aliases: [bht-backend]
 
-  frontend:
+  # «bht-frontend» y no «frontend»: es el único servicio que entra a la red de Traefik, y en un VPS compartido el nombre
+  # del servicio queda como alias en esa red (chocaría con el «frontend» de otro sitio).
+  bht-frontend:
     build:
       context: .
       dockerfile: apps/frontend/Dockerfile
       args:
-        BACKEND_INTERNAL_URL: http://backend:4000
+        BACKEND_INTERNAL_URL: http://bht-backend:4000
         NEXT_PUBLIC_SITE_URL: https://${DOMAIN}
         NEXT_PUBLIC_API_URL: https://${DOMAIN}/backend
         NEXT_PUBLIC_FIREBASE_API_KEY: ${NEXT_PUBLIC_FIREBASE_API_KEY:?define NEXT_PUBLIC_FIREBASE_API_KEY}
@@ -157,7 +163,7 @@ services:
       backend:
         condition: service_healthy
     environment:
-      BACKEND_INTERNAL_URL: http://backend:4000
+      BACKEND_INTERNAL_URL: http://bht-backend:4000
       REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}
     # Nombres únicos (buyholdtime*) para no chocar con los routers de otros sitios en un Traefik compartido. Con el Traefik
     # de este compose valen los valores por defecto; con uno existente, TRAEFIK_NETWORK / _ENTRYPOINT / _CERTRESOLVER.
