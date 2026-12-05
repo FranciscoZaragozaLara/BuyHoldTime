@@ -5,7 +5,7 @@ Solo Traefik publica puertos. La API y la base quedan en la red interna.
 
 ## 0. Probar antes en tu Mac (Docker Desktop)
 ```bash
-cp .env.production.example .env.production   # rellena valores de prueba; DOMAIN=localhost no emite HTTPS
+cp -n .env.production.example .env.production   # -n: no sobrescribe uno existente. Valores de prueba; DOMAIN=localhost no emite HTTPS
 docker compose --env-file .env.production -f docker-compose.prod.yml config > /dev/null && echo "compose OK"
 docker build -f apps/backend/Dockerfile -t bht-backend .
 docker build -f apps/frontend/Dockerfile -t bht-frontend .
@@ -45,7 +45,7 @@ git clone <repo BestTimeToInvest>  BestTimeToInvest
 git clone <repo BackTesting>       BackTesting     # scripts Python + result_*.json
 sudo chown -R 1000:1000 BackTesting                # el contenedor corre como uid 1000
 cd BestTimeToInvest && git checkout <rama a desplegar>
-cp .env.production.example .env.production && nano .env.production
+cp -n .env.production.example .env.production && nano .env.production   # -n: no sobrescribe uno existente
 ```
 Con Firebase: agrega tu dominio en **Authentication → Settings → Authorized domains**.
 
