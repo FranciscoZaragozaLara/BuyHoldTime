@@ -10,7 +10,8 @@
 # Qué hace:
 #  1. Llave SSH dedicada (~/.ssh/bht_db_tunnel) y contraseña del rol (~/.config/buyholdtime/, 600). Nada se imprime.
 #  2. En el VPS: autoriza la llave para el usuario del túnel SOLO para reenviar 127.0.0.1:<DB_LOOPBACK_PORT> (sin consola,
-#     restrict + permitopen) y crea el rol gurufocus_scraper (o le cambia la contraseña si ya existe).
+#     restrict + permitopen + command="/bin/false": `restrict` no impide ejecutar comandos sueltos, el comando forzado
+#     sí; el túnel (-N) no abre sesión y no le afecta) y crea el rol gurufocus_scraper (o le cambia la contraseña).
 #  3. En la Mac: servicio de launchd que mantiene el túnel 127.0.0.1:<LOCAL_PORT> → base del VPS (se reconecta solo).
 #  4. El scraper apunta al túnel: backend/.env (nativo, localhost) y .env raíz (Docker, host.docker.internal), con
 #     respaldo de los archivos anteriores.
@@ -51,7 +52,7 @@ set -euo pipefail
 H=\$(getent passwd "$TUNNEL_USER" | cut -d: -f6)
 install -d -m 700 -o "$TUNNEL_USER" -g "$TUNNEL_USER" "\$H/.ssh"
 AK="\$H/.ssh/authorized_keys"; touch "\$AK"
-LINE='restrict,port-forwarding,permitopen="127.0.0.1:$DB_LOOPBACK_PORT" $PUB'
+LINE='restrict,port-forwarding,permitopen="127.0.0.1:$DB_LOOPBACK_PORT",command="/bin/false" $PUB'
 grep -qF "$PUB" "\$AK" && sed -i "\\|$PUB|d" "\$AK"
 echo "\$LINE" >> "\$AK"
 chown "$TUNNEL_USER:$TUNNEL_USER" "\$AK"; chmod 600 "\$AK"
@@ -109,6 +110,7 @@ URL_DOCKER="postgresql://gurufocus_scraper:$PW@host.docker.internal:$LOCAL_PORT/
 set_var() { # archivo, variable, valor: comenta la línea anterior (# antes del túnel) y escribe la nueva
   local f="$1" k="$2" v="$3"
   [ -f "$f" ] || { echo "  (sin $f, se omite)"; return; }
+  if grep -qxF "$k=\"$v\"" "$f"; then echo "  $f ya apunta al túnel"; return; fi
   cp -p "$f" "$f.bak-$(date +%Y%m%d)"
   if grep -q "^$k=" "$f"; then
     awk -v k="$k" -v v="$v" 'BEGIN{done=0} $0 ~ "^"k"=" && !done {print "# antes del túnel al VPS: " $0; print k"=\""v"\""; done=1; next} {print}' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
@@ -131,4 +133,10 @@ if docker ps --format '{{.Names}}' | grep -qx buyholdtime-db; then
 else
   echo "  Túnel abierto en 127.0.0.1:$LOCAL_PORT (sin contenedor local con psql para probar el rol)"
 fi
+# La llave del túnel no debe poder ejecutar nada en el VPS (solo reenviar el puerto de la base).
+OUT="$(ssh -i "$KEY" -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=10 "$TUNNEL_USER@$VPS_HOST" 'echo BHT_CMD_OK' 2>/dev/null || true)"
+if [[ "$OUT" == *BHT_CMD_OK* ]]; then
+  echo "  ATENCIÓN: la llave del túnel todavía puede ejecutar comandos en el VPS"; exit 1
+fi
+echo "  La llave del túnel no puede ejecutar comandos en el VPS (solo el túnel)"
 echo "Listo. Arranca el scraper como siempre: escribirá en la base del VPS."
