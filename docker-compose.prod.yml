@@ -42,6 +42,10 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+    # Solo en el loopback del VPS (nunca hacia internet): destino del túnel SSH del GuruFocus Scrapper, que corre en la Mac
+    # y escribe con el rol limitado gurufocus_scraper. Ver docs/DEPLOY-HOSTINGER.md, «GuruFocus Scrapper desde la Mac».
+    ports:
+      - "127.0.0.1:${DB_LOOPBACK_PORT:-5433}:5432"
     networks: [internal]
 
   # Respaldos diarios de Postgres con rotación y prueba de restauración semanal (deploy/db-backup.sh).

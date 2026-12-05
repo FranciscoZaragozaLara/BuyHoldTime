@@ -101,6 +101,29 @@ compose, en el perfil `analytics` (su base va en su propia red; no la cubre `db-
 
 Comprobar: el HTML de la home trae `stats.<dominio>/script.js` y, al navegar, Umami muestra la visita en «Realtime».
 
+## GuruFocus Scrapper desde la Mac
+El scraper corre en la Mac (el scraping sale de su IP, no de la del sitio) y escribe en la base del VPS por un túnel SSH
+con el rol limitado `gurufocus_scraper` (lee `tickers`, escribe `stocks`/`snapshots` y registra sus corridas). La base
+escucha en `127.0.0.1:5433` del VPS (`DB_LOOPBACK_PORT`), nunca hacia internet.
+
+1. **VPS** (como `deploy`): `git pull && dc up -d database` (publica la base en el loopback; Postgres se reinicia unos segundos).
+2. **Mac** (Terminal, en el repo): `bash deploy/gurufocus-tunnel/setup.sh <IP del VPS>`. Pide la contraseña de `root`
+   del VPS una vez y:
+   - crea la llave `~/.ssh/bht_db_tunnel`, que en el VPS **solo** puede reenviar `127.0.0.1:5433` (sin consola);
+   - crea el rol `gurufocus_scraper` (o le cambia la contraseña), guardada en `~/.config/buyholdtime/` (600);
+   - instala el túnel como servicio de launchd (`com.buyholdtime.db-tunnel`, se reconecta solo; log en
+     `~/Library/Logs/bht-db-tunnel.log`);
+   - apunta el scraper al túnel: `backend/.env` (`localhost:15432`, modo nativo) y `.env` raíz (`host.docker.internal:15432`,
+     modo Docker), con respaldo `.bak-<fecha>`;
+   - prueba la conexión con el rol limitado (conteo de tickers/stocks/snapshots del VPS).
+3. Arranca el scraper como siempre: sus datos llegan a producción. Si habías puesto `ALERT_IGNORE_SOURCES=gurufocus`
+   en el VPS, quítalo tras la primera corrida correcta.
+
+Túnel: `launchctl print gui/$(id -u)/com.buyholdtime.db-tunnel` (estado) · `launchctl kickstart -k gui/$(id -u)/com.buyholdtime.db-tunnel`
+(reiniciar) · `launchctl bootout gui/$(id -u)/com.buyholdtime.db-tunnel` (quitar). Volver a la base local: restaurar el
+`.env.bak-<fecha>` del scraper. El botón «Sincronizar acciones» del panel (GURUFOCUS_API_URL) necesitaría además un túnel
+inverso hacia la Mac: no está configurado.
+
 ## Copias de seguridad
 El servicio `db-backup` (`deploy/db-backup.sh`, imagen `postgres:15-alpine`) respalda la base todos los días a las
 `BACKUP_TIME` UTC (03:30 por defecto, antes de los crons de la mañana) con `pg_dump -Fc`, verifica que el archivo se
