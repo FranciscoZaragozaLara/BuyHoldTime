@@ -699,6 +699,10 @@
           ]
         }
       ],
+      "analytics": {
+        "title": "Usage statistics (no cookies)",
+        "text": "To know how many people visit the Site and which pages they find useful, we use Umami, a statistics tool that runs on our own server. It uses no cookies, does not store your IP address and does not follow you on other sites: it only records aggregate data such as the page visited, country, device type and referring site, plus general actions (for example, signing in or opening the strategy) without personal data. If you turn on Do Not Track in your browser, your visit is not recorded."
+      },
       "defaultJurisdiction": "the laws applicable at the domicile of the Site owner",
       "defaultContact": "the contact channels published on the Site",
       "back": "Back to home"

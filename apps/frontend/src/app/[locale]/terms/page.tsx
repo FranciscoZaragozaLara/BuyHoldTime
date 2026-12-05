@@ -56,6 +56,12 @@ export default async function TermsPage({ params }: { params: Promise<{ locale: 
           </section>
         ))}
 
+        {/* Fuera de las cláusulas numeradas: no cambia la versión de los términos aceptada al registrarse. */}
+        <section className="mt-10 rounded-xl border border-slate-800 bg-slate-900/40 p-4">
+          <h2 className="text-base font-bold text-white">{t('analytics.title')}</h2>
+          <p className="mt-2 text-sm leading-relaxed text-slate-400">{t('analytics.text')}</p>
+        </section>
+
         <p className="mt-10">
           <Link href={`/${locale}`} className="text-sm text-accent-400 hover:underline">← {t('back')}</Link>
         </p>

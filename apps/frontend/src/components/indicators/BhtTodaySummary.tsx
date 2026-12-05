@@ -4,6 +4,7 @@
 // Fuente única: /api/backtesting/thermo-live (el mismo cálculo que guarda el BHT); el servidor manda la primera
 // lectura para que la página no salga vacía.
 import { bandOnlyText } from '@/lib/bandOnly';
+import { ANALYTICS_EVENTS, track } from '@/lib/analytics';
 import { useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { BhtGauge } from '@/components/BhtGauge';
@@ -107,7 +108,7 @@ export function BhtTodaySummary({ initial, pe }: { initial?: ThermoLive | null; 
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <button type="button" title={t.strategyTip}
-              onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); pinT.pinAt(th.date, r.left + r.width / 2, r.top + r.height / 2); }}
+              onClick={(e) => { track(ANALYTICS_EVENTS.strategyOpen); const r = e.currentTarget.getBoundingClientRect(); pinT.pinAt(th.date, r.left + r.width / 2, r.top + r.height / 2); }}
               className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-purple-500/80 text-white hover:bg-purple-500 transition">{t.strategy}</button>
             <button type="button" onClick={() => setShowBands((v) => !v)} className="text-[11px] text-accent-400 hover:text-accent-300">{showBands ? t.hideBands : t.bands}</button>
             <button type="button" onClick={() => setShowCalc((v) => !v)} className="text-[11px] text-accent-400 hover:text-accent-300">{showCalc ? ti('hideDetail') : ti('showDetail')}</button>

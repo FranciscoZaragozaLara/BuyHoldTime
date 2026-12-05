@@ -158,6 +158,9 @@ services:
         # Aviso legal (src/lib/legal.ts): sin valores, la página usa una redacción neutra.
         NEXT_PUBLIC_LEGAL_JURISDICTION: ${NEXT_PUBLIC_LEGAL_JURISDICTION:-}
         NEXT_PUBLIC_LEGAL_CONTACT_EMAIL: ${NEXT_PUBLIC_LEGAL_CONTACT_EMAIL:-}
+        # Analítica sin cookies (servicio bht-umami): sin id del sitio no se carga el script (src/lib/analytics.ts).
+        NEXT_PUBLIC_UMAMI_WEBSITE_ID: ${NEXT_PUBLIC_UMAMI_WEBSITE_ID:-}
+        NEXT_PUBLIC_UMAMI_SRC: ${NEXT_PUBLIC_UMAMI_SRC:-https://stats.${DOMAIN}/script.js}
     restart: unless-stopped
     depends_on:
       backend:
@@ -186,11 +189,62 @@ services:
       - "traefik.http.middlewares.buyholdtime-www-redirect.redirectregex.permanent=true"
     networks: [edge, internal]
 
+  # Analítica web sin cookies (Umami v3, https://umami.is) en https://stats.DOMAIN. Opcional: arranca solo con
+  # COMPOSE_PROFILES=analytics en .env.production. Base propia en su red, separada de la de la app (no entra en db-backup).
+  # Primer ingreso: admin / umami (obliga a cambiarla). Ver docs/DEPLOY-HOSTINGER.md, «Analítica (Umami)».
+  bht-umami:
+    image: ghcr.io/umami-software/umami:3.5.1
+    profiles: ["analytics"]
+    restart: unless-stopped
+    init: true
+    depends_on:
+      bht-umami-db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://umami:${UMAMI_DB_PASSWORD:-}@bht-umami-db:5432/umami
+      APP_SECRET: ${UMAMI_APP_SECRET:-}
+      TWO_FACTOR_ENCRYPTION_KEY: ${UMAMI_2FA_KEY:-}
+      DISABLE_TELEMETRY: "1"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:3000/api/heartbeat > /dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=${TRAEFIK_NETWORK:-buyholdtime_edge}"
+      - "traefik.http.routers.buyholdtime-stats.rule=Host(`stats.${DOMAIN}`)"
+      - "traefik.http.routers.buyholdtime-stats.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}"
+      - "traefik.http.routers.buyholdtime-stats.tls.certresolver=${TRAEFIK_CERTRESOLVER:-le}"
+      - "traefik.http.routers.buyholdtime-stats.service=buyholdtime-stats"
+      - "traefik.http.services.buyholdtime-stats.loadbalancer.server.port=3000"
+    networks: [edge, analytics]
+
+  bht-umami-db:
+    image: postgres:15-alpine
+    profiles: ["analytics"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: umami
+      POSTGRES_USER: umami
+      POSTGRES_PASSWORD: ${UMAMI_DB_PASSWORD:-}
+    volumes:
+      - umami_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U umami -d umami"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [analytics]
+
 networks:
   edge:
   internal:
+  analytics:
 
 volumes:
   postgres_data:
+  umami_data:
   letsencrypt:
   bht_data:

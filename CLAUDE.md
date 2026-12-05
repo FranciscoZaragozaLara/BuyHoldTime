@@ -30,6 +30,8 @@ Plan y estado actual: **`docs/plan/HANDOFF.md`** (léelo antes de empezar una ta
   cron diario 07:15 ET; `src/modules/market-data/factset-eps.ts`), en la fecha del reporte. Bandas FWD 15/19/22/24 (nivel Yardeni/FactSet).
   Respaldo tras 21 días sin reporte: cambio relativo del P/E de Birinyi (WSJ, `SPX_FWD_PE_WSJ`, nunca su nivel, ~5% menor).
 - Resumen diario por correo (`src/modules/digest`): mar–sáb 07:00 ET, sesión anterior, solo usuarios con la casilla de alertas (`DAILY_DIGEST_CRON=off` lo apaga). Vista previa/prueba: `GET /mail/digest/preview`, `POST /mail/digest/test` (x-api-key).
+- **Analítica**: Umami sin cookies en `stats.<dominio>` (servicios `bht-umami`/`bht-umami-db`, perfil `analytics`); script y eventos en
+  `src/lib/analytics.ts` + `src/components/Analytics.tsx`, solo con `NEXT_PUBLIC_UMAMI_WEBSITE_ID`. Eventos sin datos personales.
 - **Correos**: todos con el sistema común `src/modules/mail/email-theme.ts` y los principios de `docs/email-design.md`.
 - `snapshots` y `stocks` los llena la app **GuruFocus Scrapper** (repo hermano, misma BD).
 - `sector_terminal_pe` se llena con `prisma/seed-sector-terminal-pe.ts`.

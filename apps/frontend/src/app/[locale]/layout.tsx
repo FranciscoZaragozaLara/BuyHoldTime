@@ -8,6 +8,7 @@ import { ReactNode } from "react";
 import { AuthProvider } from "@/context/AuthContext";
 import { QueryProvider } from "@/components/QueryProvider";
 import { getTranslations } from 'next-intl/server';
+import { Analytics } from '@/components/Analytics';
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -90,6 +91,7 @@ export default async function LocaleLayout({ children, params }: Props) {
             </AuthProvider>
           </QueryProvider>
         </NextIntlClientProvider>
+        <Analytics />
       </body>
     </html>
   );

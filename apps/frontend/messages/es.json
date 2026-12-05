@@ -699,6 +699,10 @@
           ]
         }
       ],
+      "analytics": {
+        "title": "Estadísticas de uso (sin cookies)",
+        "text": "Para saber cuántas personas visitan el Sitio y qué páginas les resultan útiles usamos Umami, una herramienta de estadísticas que corre en nuestro propio servidor. No usa cookies, no guarda tu dirección IP ni te sigue en otros sitios: solo registra datos agregados como la página visitada, el país, el tipo de dispositivo y el sitio de procedencia, además de acciones generales (por ejemplo, iniciar sesión o abrir la estrategia) sin datos personales. Si activas «No rastrear» (Do Not Track) en tu navegador, no se registra tu visita."
+      },
       "defaultJurisdiction": "las leyes aplicables en el domicilio del titular del Sitio",
       "defaultContact": "los canales de contacto publicados en el Sitio",
       "back": "Volver al inicio"

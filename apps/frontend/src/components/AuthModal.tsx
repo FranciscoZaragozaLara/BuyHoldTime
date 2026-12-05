@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { X, Mail, Lock, LogIn, UserPlus, AlertCircle, Loader2, CheckCircle2, KeyRound, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { MIN_PASSWORD, signupPasswordError } from '@/lib/password';
+import { ANALYTICS_EVENTS, track } from '@/lib/analytics';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -43,10 +44,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
       }
       if (mode === 'login') {
         await signInWithEmail(email, password);
+        track(ANALYTICS_EVENTS.login, { method: 'email' });
       } else {
         const pwErr = signupPasswordError(password, confirm);
         if (pwErr) { setError(tA(`password_${pwErr}`, { min: MIN_PASSWORD })); return; }
         await signUpWithEmail(email, password);
+        track(ANALYTICS_EVENTS.signup, { method: 'email' });
       }
       onClose();
     } catch (err: any) {
@@ -65,11 +68,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     }
   };
 
-  const handleOAuth = async (providerFn: () => Promise<void>) => {
+  const handleOAuth = async (providerFn: () => Promise<void>, method: 'google' | 'microsoft') => {
     setError(null);
     setIsSubmitting(true);
     try {
       await providerFn();
+      track(ANALYTICS_EVENTS.login, { method });
       onClose();
     } catch (err: any) {
       console.error('OAuth Error:', err);
@@ -129,7 +133,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
           {/* Google Button */}
           <button
             type="button"
-            onClick={() => handleOAuth(signInWithGoogle)}
+            onClick={() => handleOAuth(signInWithGoogle, 'google')}
             disabled={isSubmitting}
             className="w-full py-2.5 px-4 rounded-xl border border-slate-700 bg-slate-800/80 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-3 transition cursor-pointer disabled:opacity-50 shadow-sm"
           >
@@ -145,7 +149,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
           {/* Microsoft Button */}
           <button
             type="button"
-            onClick={() => handleOAuth(signInWithMicrosoft)}
+            onClick={() => handleOAuth(signInWithMicrosoft, 'microsoft')}
             disabled={isSubmitting}
             className="w-full py-2.5 px-4 rounded-xl border border-slate-700 bg-slate-800/80 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-3 transition cursor-pointer disabled:opacity-50 shadow-sm"
           >

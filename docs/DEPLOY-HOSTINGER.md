@@ -77,6 +77,30 @@ La API aplica `prisma migrate deploy` al arrancar. Abre `https://tudominio.com`.
 git pull && docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
 ```
 
+## Analítica (Umami)
+Estadísticas de visitas sin cookies en `https://stats.<dominio>` (Umami v3, servidor propio): visitas, páginas, países,
+procedencia, dispositivos y eventos propios (`login`, `signup`, `onboarding_completed`, `strategy_open`; `src/lib/analytics.ts`).
+Respeta «No rastrear» del navegador y solo cuenta el dominio de producción. Servicios `bht-umami` y `bht-umami-db` del
+compose, en el perfil `analytics` (su base va en su propia red; no la cubre `db-backup`).
+
+1. **DNS:** registro **A** `stats` → IP del VPS.
+2. **`.env.production`:** descomenta `COMPOSE_PROFILES=analytics` y genera los secretos:
+   ```bash
+   sed -i -e "s|^# COMPOSE_PROFILES=analytics|COMPOSE_PROFILES=analytics|" \
+     -e "s|^UMAMI_DB_PASSWORD=.*|UMAMI_DB_PASSWORD=$(openssl rand -hex 24)|" \
+     -e "s|^UMAMI_APP_SECRET=.*|UMAMI_APP_SECRET=$(openssl rand -hex 32)|" \
+     -e "s|^UMAMI_2FA_KEY=.*|UMAMI_2FA_KEY=$(openssl rand -hex 32)|" .env.production
+   ```
+   (Si tu `.env.production` es anterior a esta sección, copia antes esas líneas desde `.env.production.example`.)
+3. **Levantar:** `dc up -d bht-umami` y espera `healthy` en `dc ps`.
+4. **Entrar de inmediato** a `https://stats.<dominio>` con **admin / umami** y cambiar la contraseña (está expuesto a
+   internet; activa también la verificación en dos pasos en el perfil).
+5. **Registrar el sitio:** Settings → Websites → Add website (nombre BuyHoldTime, dominio `<dominio>`) → copia su
+   **Website ID** a `NEXT_PUBLIC_UMAMI_WEBSITE_ID` en `.env.production` y recompila el frontend: `dc up -d --build bht-frontend`.
+6. **No contar tus visitas:** en la consola del navegador, en tu sitio: `localStorage.setItem('umami.disabled', 1)`.
+
+Comprobar: el HTML de la home trae `stats.<dominio>/script.js` y, al navegar, Umami muestra la visita en «Realtime».
+
 ## Copias de seguridad
 El servicio `db-backup` (`deploy/db-backup.sh`, imagen `postgres:15-alpine`) respalda la base todos los días a las
 `BACKUP_TIME` UTC (03:30 por defecto, antes de los crons de la mañana) con `pg_dump -Fc`, verifica que el archivo se

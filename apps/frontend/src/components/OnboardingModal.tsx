@@ -7,6 +7,7 @@ import { AlertCircle, CheckCircle2, Loader2, LogOut, MailCheck } from 'lucide-re
 import { useAuth } from '@/context/AuthContext';
 import { getApiBase } from '@/lib/apiBase';
 import { termsPath } from '@/lib/legal';
+import { ANALYTICS_EVENTS, track } from '@/lib/analytics';
 import {
   BROKER_LABELS, UCITS_INSTRUMENTS, countryOptions, initialForm, missingFields, toPayload, toggle,
   type OnboardingForm,
@@ -83,6 +84,7 @@ export const OnboardingModal: React.FC = () => {
         if (Array.isArray(fields)) { setServerFields(fields); setError(t('missing')); } else setError(t('error'));
         return;
       }
+      track(ANALYTICS_EVENTS.onboardingCompleted, { locale });
       setDone(data.welcomeEmail === 'sent' ? t('welcomeSent') : t('welcomeDone'));
       await refreshOnboarding();
     } catch {
