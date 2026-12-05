@@ -54,6 +54,8 @@ export type GuruStatus = {
 };
 
 /** Actualiza la fase con el estado de GuruFocus. Devuelve true cuando el job ya terminó. */
+export const INTERRUPTED = 'El GuruFocus Scrapper se reinició o no inició esta corrida: vuelve a lanzar la sincronización';
+const STALE_START_MS = 5 * 60_000;
 export const NOTHING_PENDING = 'Nada pendiente: todas las acciones activas ya tienen datos completos de hoy';
 
 export function applyGuruStatus(p: SyncPhase, s: GuruStatus, now: string): boolean {
@@ -75,6 +77,16 @@ export function applyGuruStatus(p: SyncPhase, s: GuruStatus, now: string): boole
     if (s.lastSummary && typeof s.lastSummary.planned === 'number') { p.total = s.lastSummary.planned as number; p.done = p.total; }
     // Sin nada que scrapear (todas con snapshot completo de hoy, p. ej. tras el cron de las 6 AM): decirlo, no parece un fallo.
     if (s.lastSummary && s.lastSummary.planned === 0) p.message = NOTHING_PENDING;
+    return true;
+  }
+  // Ya no corre y no recuerda haber empezado esta corrida: el scraper se reinició a medio scrape (su estado vive en
+  // memoria) o su última corrida es anterior a la nuestra. No va a terminar: antes se esperaba hasta 6 h y se bloqueaban
+  // nuevas sincronizaciones. 5 min de tolerancia por relojes distintos y por el instante entre «ya no corre» y «registró
+  // el fin» (ahí se sigue esperando).
+  const ours = p.startedAt ? Date.parse(p.startedAt) : NaN;
+  if (!s.lastStartedAt || (Number.isFinite(ours) && Date.parse(s.lastStartedAt) < ours - STALE_START_MS)) {
+    p.state = 'error'; p.finishedAt = now; p.current = null;
+    p.message = INTERRUPTED;
     return true;
   }
   return false;

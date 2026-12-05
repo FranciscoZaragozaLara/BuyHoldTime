@@ -1,4 +1,4 @@
-import { applyEdgarLine, applyGuruStatus, emptyPhase, LOG_LINES, NOTHING_PENDING } from './stock-sync-progress';
+import { applyEdgarLine, applyGuruStatus, emptyPhase, INTERRUPTED, LOG_LINES, NOTHING_PENDING } from './stock-sync-progress';
 
 describe('applyEdgarLine', () => {
   test('total, acción actual y fondos omitidos cuentan como avance', () => {
@@ -31,9 +31,8 @@ describe('applyGuruStatus', () => {
     expect(fin).toBe(false);
     expect([p.done, p.total, p.current, p.message]).toEqual([3, 70, 'NVDA', 'Scrapeando']);
   });
-  test('terminado después del inicio: done con resumen; un fin anterior no cuenta', () => {
+  test('terminado después del inicio: done con resumen', () => {
     const p = { ...emptyPhase(), state: 'running' as const, startedAt: started };
-    expect(applyGuruStatus(p, { running: false, lastStartedAt: '2026-11-18T06:00:00Z', lastFinishedAt: '2026-11-18T07:00:00.000Z', lastSummary: { planned: 70 } }, 'x')).toBe(false);
     expect(applyGuruStatus(p, { running: false, lastStartedAt: started, lastFinishedAt: '2026-11-18T10:40:00.000Z', lastSummary: { planned: 70, ok: 68 } }, 'now')).toBe(true);
     expect([p.state, p.done, p.total, p.finishedAt]).toEqual(['done', 70, 70, 'now']);
     expect(p.summary).toEqual({ planned: 70, ok: 68 });
@@ -47,5 +46,21 @@ describe('applyGuruStatus', () => {
     const p = { ...emptyPhase(), state: 'running' as const, startedAt: started };
     applyGuruStatus(p, { running: false, lastStartedAt: started, lastFinishedAt: '2026-11-18T10:00:00.200Z', lastSummary: { planned: 0, ok: 0 } }, 'now');
     expect([p.state, p.message]).toEqual(['done', NOTHING_PENDING]);
+  });
+  test('scraper reiniciado a medio scrape (sin memoria de la corrida): interrumpida, no espera 6 h', () => {
+    const p = { ...emptyPhase(), state: 'running' as const, startedAt: started, current: 'NBIS' };
+    expect(applyGuruStatus(p, { running: false, lastStartedAt: null, lastFinishedAt: null, lastSummary: null, progress: null }, 'now')).toBe(true);
+    expect([p.state, p.message, p.current, p.finishedAt]).toEqual(['error', INTERRUPTED, null, 'now']);
+  });
+  test('una corrida anterior a la nuestra no cuenta como terminada: interrumpida', () => {
+    const p = { ...emptyPhase(), state: 'running' as const, startedAt: started };
+    expect(applyGuruStatus(p, { running: false, lastStartedAt: '2026-11-18T06:00:00Z', lastFinishedAt: '2026-11-18T07:00:00.000Z', lastSummary: { planned: 70 } }, 'now')).toBe(true);
+    expect([p.state, p.message]).toEqual(['error', INTERRUPTED]);
+    expect(p.summary).toBeNull();
+  });
+  test('reloj distinto o «ya no corre» antes de registrar el fin: sigue esperando', () => {
+    const p = { ...emptyPhase(), state: 'running' as const, startedAt: started };
+    expect(applyGuruStatus(p, { running: false, lastStartedAt: '2026-11-18T09:59:00.000Z', lastFinishedAt: null, lastSummary: null }, 'x')).toBe(false);
+    expect(p.state).toBe('running');
   });
 });
